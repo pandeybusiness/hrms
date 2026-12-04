@@ -21,10 +21,24 @@ app.get('/healthz', (req, res) => res.json({ ok: true, db: dbReady, error: dbErr
 /* ---------- Database readiness (keeps the app up and shows a clear error if MySQL is unreachable) ---------- */
 let dbReady = false;
 let dbError = null;
+/** If ADMIN_EMAIL + ADMIN_PASSWORD are set, make sure that admin exists (never overwrites an existing password). */
+async function ensureEnvAdmin() {
+  const email = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const pass = String(process.env.ADMIN_PASSWORD || '');
+  if (!email || pass.length < 8) return;
+  const existing = await db.row('SELECT id FROM users WHERE email = ?', [email]);
+  if (existing) return;
+  const bcrypt = require('bcryptjs');
+  await db.insert('users', { name: process.env.ADMIN_NAME || 'Admin', email, password_hash: bcrypt.hashSync(pass, 10), role: 'admin', active: 1 });
+  if (!(await settings.get('hr_email'))) await settings.set('hr_email', email);
+  console.log(`Admin user ${email} created from environment`);
+}
+
 async function initDb() {
   try {
     await migrate();
     await settings.load();
+    await ensureEnvAdmin();
     dbReady = true;
     dbError = null;
     console.log('Database ready');
