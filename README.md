@@ -81,3 +81,24 @@ npm run dev            # http://localhost:3000
 npm run check          # compile all views and modules
 node scripts/render-test.js
 ```
+
+## Mobile check-in app (Android & iOS)
+
+- Employees open **https://hrms.custin.in/app**, sign in, and install it:
+  - Android (Chrome): **Install app**.
+  - iPhone (Safari): **Share → Add to Home Screen**.
+- Check-in and check-out use phone GPS. A punch is accepted only inside an office location's radius.
+- **Admin → Attendance Locations**:
+  - Add offices. "Use my current location" fills in the coordinates.
+  - Set the radius in metres, the tolerance and the minimum GPS accuracy.
+- **Employee profile → Details**: pin an employee to one location, or tick **Anywhere** for field or remote staff.
+- **Attendance → Daily** shows the 📍 map link for each punch.
+- Native Play Store / App Store builds: see [mobile/README.md](mobile/README.md).
+
+## Company logo
+
+**Settings → General → Company logo** accepts PNG, JPG or WebP. The logo appears in the header, the login page and every email.
+
+## Admin login from env
+
+Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optionally `ADMIN_NAME` in the hPanel environment variables. On startup, an admin account is created if that email doesn't exist yet. An existing password is never overwritten.
