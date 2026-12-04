@@ -1,0 +1,7 @@
+<% if (user) { %><%- include('partials/header') %><% } else { %><%- include('partials/public_header') %><% } %>
+<div class="card empty">
+  <h2><%= title %></h2>
+  <p><%= message %></p>
+  <a href="/" class="btn btn-light">← Go to dashboard</a>
+</div>
+<% if (user) { %><%- include('partials/footer') %><% } else { %><%- include('partials/public_footer') %><% } %>

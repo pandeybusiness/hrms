@@ -1,0 +1,55 @@
+<%- include('../partials/header') %>
+<% const draft = run.status === 'draft'; %>
+<div class="grid g4 mb">
+  <div class="stat"><div class="n"><%= slips.length %></div><div class="l">Employees</div></div>
+  <div class="stat"><div class="n"><%= u.money(totals.gross) %></div><div class="l">Total gross</div></div>
+  <div class="stat"><div class="n"><%= u.money(totals.total_deductions) %></div><div class="l">Total deductions</div></div>
+  <div class="stat"><div class="n"><%= u.money(totals.net_pay) %></div><div class="l">Net payable</div></div>
+</div>
+<div class="toolbar">
+  <%- u.badge(run.status) %>
+  <span class="muted small"><%= draft ? 'Draft – edit LOP, other earnings/deductions and TDS, then Recalculate. Finalize to publish payslips.' : 'Finalized on ' + u.fdatetime(run.finalized_at) %></span>
+  <span class="grow"></span>
+  <a href="/payroll/<%= run.id %>/export" class="btn btn-light">⬇ Payroll CSV</a>
+  <a href="/payroll/<%= run.id %>/export?type=bank" class="btn btn-light">⬇ Bank transfer CSV</a>
+  <% if (draft) { %>
+    <form method="post" action="/payroll/<%= run.id %>/refresh" class="inline" data-confirm="Re-pull LOP from attendance and add any new employees? Manual LOP edits will be replaced."><%- csrfField %><button class="btn btn-light">↻ Refresh from attendance</button></form>
+    <form method="post" action="/payroll/<%= run.id %>/finalize" class="inline" data-confirm="Finalize payroll? Payslips will become visible to employees."><%- csrfField %><button class="btn btn-green">✔ Finalize</button></form>
+    <form method="post" action="/payroll/<%= run.id %>/delete" class="inline" data-confirm="Delete this draft payroll?"><%- csrfField %><button class="btn btn-light">Delete draft</button></form>
+  <% } else { %>
+    <form method="post" action="/payroll/<%= run.id %>/email" class="inline" data-confirm="Email payslips to all employees in this run?"><%- csrfField %><button class="btn">✉ Email payslips</button></form>
+    <% if (user.role === 'admin') { %><form method="post" action="/payroll/<%= run.id %>/reopen" class="inline" data-confirm="Re-open this payroll as draft?"><%- csrfField %><button class="btn btn-light">Re-open</button></form><% } %>
+  <% } %>
+</div>
+
+<form method="post" action="/payroll/<%= run.id %>/save" class="card table-wrap">
+  <%- csrfField %>
+  <table class="t" style="font-size:13px">
+    <tr><th>Employee</th><th class="num">Days</th><th class="num">LOP</th><th class="num">Paid</th><th class="num">Earned</th><th class="num">Other earn.</th><th class="num">Gross</th>
+      <th class="num">PF</th><th class="num">ESI</th><th class="num">PT</th><th class="num">TDS</th><th class="num">Other ded.</th><th class="num">Net pay</th><th></th></tr>
+    <% slips.forEach(function (s) { const k = 'p' + s.id; %><tr>
+      <td class="nowrap"><b><%= s.emp_code %></b> <%= s.full_name %><div class="small muted"><%= s.designation || '' %></div></td>
+      <td class="num"><%= s.days_in_month %></td>
+      <td class="num"><% if (draft) { %><input type="number" step="0.5" min="0" name="lop[<%= k %>]" value="<%= s.lop_days %>" class="w70"><% } else { %><%= s.lop_days %><% } %></td>
+      <td class="num"><%= s.paid_days %></td>
+      <td class="num"><%= u.inr(s.basic + s.hra + s.conveyance + s.medical + s.special) %></td>
+      <td class="num"><% if (draft) { %><input type="number" step="0.01" name="oe[<%= k %>]" value="<%= s.other_earnings %>" class="w90"><% } else { %><%= u.inr(s.other_earnings) %><% } %></td>
+      <td class="num"><b><%= u.inr(s.gross) %></b></td>
+      <td class="num"><%= u.inr(s.pf_employee) %></td>
+      <td class="num"><%= u.inr(s.esi_employee) %></td>
+      <td class="num"><%= u.inr(s.professional_tax) %></td>
+      <td class="num"><% if (draft) { %><input type="number" step="0.01" name="tds[<%= k %>]" value="<%= s.tds %>" class="w90"><% } else { %><%= u.inr(s.tds) %><% } %></td>
+      <td class="num"><% if (draft) { %><input type="number" step="0.01" name="od[<%= k %>]" value="<%= s.other_deductions %>" class="w90"><% } else { %><%= u.inr(s.other_deductions) %><% } %></td>
+      <td class="num"><b><%= u.inr(s.net_pay) %></b></td>
+      <td class="nowrap"><a href="/payslips/<%= s.id %>" target="_blank" class="btn btn-sm btn-light">Slip</a>
+        <% if (draft) { %><button form="rm<%= s.id %>" class="btn btn-sm btn-light" title="Remove from this run">✕</button><% } %>
+        <% if (s.emailed_at) { %><span class="small muted" title="Emailed <%= u.fdatetime(s.emailed_at) %>">✉</span><% } %></td>
+    </tr><% }) %>
+    <tr><th>Total</th><th></th><th></th><th></th><th></th><th></th><th class="num"><%= u.inr(totals.gross) %></th><th class="num"><%= u.inr(totals.pf_employee) %></th><th class="num"><%= u.inr(totals.esi_employee) %></th>
+      <th class="num"><%= u.inr(totals.professional_tax) %></th><th class="num"><%= u.inr(totals.tds) %></th><th class="num"><%= u.inr(totals.other_deductions) %></th><th class="num"><%= u.inr(totals.net_pay) %></th><th></th></tr>
+  </table>
+  <p class="small muted">Employer cost on top of gross: PF <%= u.money(totals.pf_employer) %> · ESI <%= u.money(totals.esi_employer) %></p>
+  <% if (draft && slips.length) { %><button class="btn">↻ Recalculate &amp; save</button><% } %>
+</form>
+<% slips.forEach(function (s) { %><form id="rm<%= s.id %>" method="post" action="/payroll/<%= run.id %>/remove/<%= s.id %>" data-confirm="Remove <%= s.full_name %> from this payroll?"><%- csrfField %></form><% }) %>
+<%- include('../partials/footer') %>

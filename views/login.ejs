@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · <%= s.company_name %> HRMS</title><link rel="stylesheet" href="/style.css?v=1"></head>
+<body>
+<div class="auth">
+  <div class="card">
+    <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt="" style="max-height:44px"><% } else { %><span class="logo"><%= (s.company_name || 'H')[0] %></span><% } %>
+    <h1><%= s.company_name %> HRMS</h1>
+    <p class="muted mt0">Sign in to continue</p>
+    <% flash.forEach(function (f) { %><div class="alert alert-<%= f.type %>"><%= f.msg %></div><% }) %>
+    <form method="post" action="/login">
+      <%- csrfField %>
+      <div class="f"><label>Email</label><input type="email" name="email" required autofocus autocomplete="username"></div>
+      <div class="f"><label>Password</label><input type="password" name="password" required autocomplete="current-password"></div>
+      <button class="btn" style="width:100%;justify-content:center">Sign in</button>
+    </form>
+    <p class="small muted mt">Forgot password? Contact HR to reset it.<br><a href="/careers">View open positions →</a></p>
+  </div>
+</div>
+</body></html>

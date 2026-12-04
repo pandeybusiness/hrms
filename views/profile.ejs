@@ -1,0 +1,39 @@
+<%- include('partials/header') %>
+<div class="grid g-side">
+  <div>
+    <% if (emp) { %>
+    <div class="card">
+      <div class="card-h"><h2><%= emp.full_name %></h2><%- u.badge(emp.status) %></div>
+      <dl class="kv">
+        <dt>Employee ID</dt><dd><b><%= emp.emp_code %></b></dd>
+        <dt>Designation</dt><dd><%= emp.designation || '-' %></dd>
+        <dt>Department</dt><dd><%= emp.dept || '-' %></dd>
+        <dt>Reporting to</dt><dd><%= emp.reporting_to || '-' %></dd>
+        <dt>Date of joining</dt><dd><%= u.fdate(emp.date_of_joining) || '-' %></dd>
+        <dt>Official email</dt><dd><%= emp.email || '-' %></dd>
+        <dt>Personal email</dt><dd><%= emp.personal_email || '-' %></dd>
+        <dt>Phone</dt><dd><%= emp.phone || '-' %></dd>
+        <dt>Date of birth</dt><dd><%= u.fdate(emp.dob) || '-' %></dd>
+        <dt>Address</dt><dd class="prewrap"><%= emp.current_address || '-' %></dd>
+        <dt>Bank</dt><dd><%= emp.bank_name || '-' %> <%= emp.bank_account ? '· XXXX' + String(emp.bank_account).slice(-4) : '' %> <%= emp.bank_ifsc || '' %></dd>
+        <dt>PAN</dt><dd><%= emp.pan || '-' %></dd>
+        <dt>UAN</dt><dd><%= emp.uan || '-' %></dd>
+      </dl>
+      <p class="hint mt">To update personal or bank details, please contact HR.</p>
+    </div>
+    <% } else { %>
+    <div class="card"><h2><%= user.name %></h2><p class="muted"><%= user.email %> · <%= user.role.toUpperCase() %></p></div>
+    <% } %>
+  </div>
+  <div class="card">
+    <h2>Change password</h2>
+    <form method="post" action="/profile/password">
+      <%- csrfField %>
+      <% if (!user.must_change_password) { %><div class="f"><label>Current password</label><input type="password" name="current" required autocomplete="current-password"></div><% } %>
+      <div class="f"><label>New password</label><input type="password" name="password" minlength="8" required autocomplete="new-password"></div>
+      <div class="f"><label>Confirm new password</label><input type="password" name="confirm" minlength="8" required autocomplete="new-password"></div>
+      <button class="btn">Update password</button>
+    </form>
+  </div>
+</div>
+<%- include('partials/footer') %>

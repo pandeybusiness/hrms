@@ -1,0 +1,41 @@
+<%- include('../partials/header') %>
+<div class="toolbar">
+  <form method="get" action="/attendance" class="inline-form">
+    <div class="f"><input type="date" name="date" value="<%= date %>" onchange="this.form.submit()"></div>
+    <a href="/attendance?date=<%= u.addDays(date, -1) %>" class="btn btn-light">‹ Prev</a>
+    <a href="/attendance" class="btn btn-light">Today</a>
+    <a href="/attendance?date=<%= u.addDays(date, 1) %>" class="btn btn-light">Next ›</a>
+  </form>
+  <span class="grow"></span>
+  <a href="/attendance/monthly?month=<%= date.slice(0, 7) %>" class="btn btn-light">Monthly register</a>
+</div>
+<% if (holiday) { %><div class="alert alert-info">Holiday: <b><%= holiday.name %></b></div><% } %>
+<% if (isOff) { %><div class="alert alert-info">This is a weekly off day.</div><% } %>
+<form method="post" action="/attendance" class="card table-wrap">
+  <%- csrfField %>
+  <input type="hidden" name="date" value="<%= date %>">
+  <div class="card-h">
+    <h2><%= u.fdate(date) %></h2>
+    <div class="form-actions">
+      <button type="button" class="btn btn-sm btn-light" onclick="setAll('present')">All present</button>
+      <% if (holiday || isOff) { %><button type="button" class="btn btn-sm btn-light" onclick="setAll('<%= holiday ? 'holiday' : 'week_off' %>')">All <%= holiday ? 'holiday' : 'week off' %></button><% } %>
+      <button class="btn btn-sm">Save attendance</button>
+    </div>
+  </div>
+  <% if (!employees.length) { %><div class="empty">No active employees.</div><% } else { %>
+  <table class="t">
+    <tr><th>Employee</th><th>Status</th><th>In</th><th>Out</th><th>Note</th></tr>
+    <% employees.forEach(function (e) { const k = 'e' + e.id; %><tr>
+      <td><b><%= e.emp_code %></b> <%= e.full_name %><div class="small muted"><%= e.dept || '' %></div></td>
+      <td><select name="st[<%= k %>]" class="att-st" style="min-width:150px">
+        <option value="">— not marked —</option>
+        <% Object.keys(ATT_STATUSES).forEach(function (st) { %><option value="<%= st %>" <%= e.status === st ? 'selected' : '' %>><%= ATT_STATUSES[st] %></option><% }) %>
+      </select></td>
+      <td><input type="time" name="in[<%= k %>]" value="<%= e.check_in ? e.check_in.slice(0, 5) : '' %>" class="w110"></td>
+      <td><input type="time" name="out[<%= k %>]" value="<%= e.check_out ? e.check_out.slice(0, 5) : '' %>" class="w110"></td>
+      <td><input type="text" name="note[<%= k %>]" value="<%= e.note || '' %>"></td>
+    </tr><% }) %>
+  </table>
+  <button class="btn mt">Save attendance</button><% } %>
+</form>
+<%- include('../partials/footer') %>

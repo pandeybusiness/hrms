@@ -1,0 +1,38 @@
+<%- include('partials/header') %>
+<div class="grid g-side">
+  <div class="card table-wrap">
+    <table class="t">
+      <tr><th>Name</th><th>Email</th><th>Role</th><th>Employee</th><th>Last login</th><th>Status</th><th></th></tr>
+      <% users.forEach(function (x) { %><tr>
+        <td><b><%= x.name %></b></td><td><%= x.email %></td>
+        <td>
+          <form method="post" action="/users" class="inline-form"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>">
+            <div class="f"><select name="role" <%= x.id === user.id ? 'disabled' : '' %>><% ['admin','hr','employee'].forEach(function (r) { %><option <%= x.role === r ? 'selected' : '' %>><%= r %></option><% }) %></select></div>
+            <% if (x.id !== user.id) { %><button class="btn btn-sm btn-light" name="action" value="role">Set</button><% } %>
+          </form>
+        </td>
+        <td><%= x.emp_code || '-' %></td>
+        <td class="nowrap"><%= u.fdatetime(x.last_login) || 'Never' %></td>
+        <td><%- u.badge(x.active ? 'active' : 'inactive') %></td>
+        <td class="nowrap right">
+          <form method="post" action="/users" class="inline" data-confirm="Reset this user's password?"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light" name="action" value="reset">Reset pwd</button></form>
+          <% if (x.id !== user.id) { %>
+          <form method="post" action="/users" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light" name="action" value="toggle"><%= x.active ? 'Disable' : 'Enable' %></button></form>
+          <form method="post" action="/users" class="inline" data-confirm="Delete this user?"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light" name="action" value="delete">Delete</button></form>
+          <% } %>
+        </td>
+      </tr><% }) %>
+    </table>
+  </div>
+  <form method="post" action="/users" class="card">
+    <%- csrfField %>
+    <h2>Add HR / admin user</h2>
+    <div class="f"><label>Name</label><input type="text" name="name" required></div>
+    <div class="f"><label>Email</label><input type="email" name="email" required></div>
+    <div class="f"><label>Role</label><select name="role"><option value="hr">HR</option><option value="admin">Admin</option></select></div>
+    <div class="f"><label>Password</label><input type="password" name="password" minlength="8" autocomplete="new-password"><div class="hint">Leave blank to email a temporary password.</div></div>
+    <button class="btn" name="action" value="create">Create user</button>
+    <p class="hint mt">Employee logins are created from the employee's profile (Login tab) or automatically on onboarding activation.</p>
+  </form>
+</div>
+<%- include('partials/footer') %>

@@ -1,0 +1,159 @@
+'use strict';
+const router = require('express').Router();
+const db = require('../db');
+const U = require('../util');
+const mailer = require('../mailer');
+const svc = require('../services');
+const { ah, flash } = require('../middleware');
+
+router.get('/payroll', ah(async (req, res) => {
+  const runs = await db.q(
+    `SELECT r.*, COUNT(p.id) emps, COALESCE(SUM(p.gross),0) gross, COALESCE(SUM(p.net_pay),0) net, COALESCE(SUM(p.total_deductions),0) ded
+     FROM payroll_runs r LEFT JOIN payslips p ON p.run_id = r.id GROUP BY r.id ORDER BY r.month DESC`
+  );
+  const noStructure = await db.q(
+    "SELECT e.id, e.emp_code, e.full_name FROM employees e LEFT JOIN salary_structures s ON s.employee_id = e.id WHERE e.status = 'active' AND s.employee_id IS NULL"
+  );
+  const d = new Date();
+  d.setMonth(d.getMonth() - (d.getDate() < 20 ? 1 : 0));
+  res.render('payroll/list', { title: 'Payroll', runs, noStructure, defaultMonth: U.ymd(d).slice(0, 7) });
+}));
+
+router.post('/payroll', ah(async (req, res) => {
+  const month = String(req.body.month || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) { flash(req, 'error', 'Select a valid month.'); return res.redirect('/payroll'); }
+  const ex = await db.row('SELECT id FROM payroll_runs WHERE month = ?', [month]);
+  if (ex) { flash(req, 'error', `Payroll for ${U.monthLabel(month)} already exists.`); return res.redirect(`/payroll/${ex.id}`); }
+  const id = await db.insert('payroll_runs', { month, status: 'draft', created_by: req.session.user.id });
+  const n = await svc.generateRun({ id, month });
+  flash(req, 'success', `Payroll draft created for ${U.monthLabel(month)} with ${n} employee(s). LOP was taken from attendance — review and adjust before finalizing.`);
+  res.redirect(`/payroll/${id}`);
+}));
+
+async function loadRun(id) {
+  return db.row('SELECT * FROM payroll_runs WHERE id = ?', [id]);
+}
+async function slipsOf(runId) {
+  return db.q(
+    `SELECT p.*, e.emp_code, e.full_name, e.designation, e.bank_name, e.bank_account, e.bank_ifsc, e.account_holder, e.email, e.personal_email, d.name dept
+     FROM payslips p JOIN employees e ON e.id = p.employee_id LEFT JOIN departments d ON d.id = e.department_id WHERE p.run_id = ? ORDER BY e.emp_code`, [runId]
+  );
+}
+
+router.get('/payroll/:id', ah(async (req, res) => {
+  const run = await loadRun(req.params.id);
+  if (!run) return res.redirect('/payroll');
+  const slips = await slipsOf(run.id);
+  const totals = {};
+  for (const k of ['gross', 'pf_employee', 'esi_employee', 'professional_tax', 'tds', 'other_deductions', 'total_deductions', 'net_pay', 'pf_employer', 'esi_employer']) {
+    totals[k] = slips.reduce((a, s) => a + Number(s[k]), 0);
+  }
+  res.render('payroll/run', { title: `Payroll – ${U.monthLabel(run.month)}`, run, slips, totals });
+}));
+
+router.post('/payroll/:id/save', ah(async (req, res) => {
+  const run = await loadRun(req.params.id);
+  if (!run || run.status !== 'draft') return res.redirect(`/payroll/${req.params.id}`);
+  const slips = await db.q(
+    `SELECT p.id, p.employee_id, s.* FROM payslips p JOIN salary_structures s ON s.employee_id = p.employee_id WHERE p.run_id = ?`, [run.id]
+  );
+  const b = req.body;
+  for (const sl of slips) {
+    const pid = 'p' + sl.id; // non-numeric form keys so qs keeps them as object keys
+    const dim = U.daysInMonth(run.month);
+    const lop = Math.min(dim, Math.max(0, Number(b.lop?.[pid] ?? 0) || 0));
+    const slip = await svc.computeSlip(sl, run.month, {
+      lop, otherEarnings: Number(b.oe?.[pid] || 0), otherDeductions: Number(b.od?.[pid] || 0), tds: Number(b.tds?.[pid] || 0),
+    });
+    await db.update('payslips', { ...slip, remarks: U.str(b.rm?.[pid], 255) || null }, sl.id);
+  }
+  flash(req, 'success', 'Payroll recalculated.');
+  res.redirect(`/payroll/${run.id}`);
+}));
+
+router.post('/payroll/:id/refresh', ah(async (req, res) => {
+  const run = await loadRun(req.params.id);
+  if (run && run.status === 'draft') {
+    const n = await svc.generateRun(run, { refreshLop: true });
+    flash(req, 'success', `Refreshed ${n} payslip(s) from latest attendance and salary structures.`);
+  }
+  res.redirect(`/payroll/${req.params.id}`);
+}));
+
+router.post('/payroll/:id/remove/:pid', ah(async (req, res) => {
+  const run = await loadRun(req.params.id);
+  if (run && run.status === 'draft') await db.q('DELETE FROM payslips WHERE id = ? AND run_id = ?', [req.params.pid, run.id]);
+  res.redirect(`/payroll/${req.params.id}`);
+}));
+
+router.post('/payroll/:id/finalize', ah(async (req, res) => {
+  const run = await loadRun(req.params.id);
+  if (run && run.status === 'draft') {
+    await db.update('payroll_runs', { status: 'finalized', finalized_at: U.nowSql() }, run.id);
+    flash(req, 'success', 'Payroll finalized. Payslips are now visible to employees.');
+  }
+  res.redirect(`/payroll/${req.params.id}`);
+}));
+
+router.post('/payroll/:id/reopen', ah(async (req, res) => {
+  if (req.session.user.role !== 'admin') { flash(req, 'error', 'Only admin can re-open a finalized payroll.'); return res.redirect(`/payroll/${req.params.id}`); }
+  await db.q("UPDATE payroll_runs SET status = 'draft', finalized_at = NULL WHERE id = ?", [req.params.id]);
+  flash(req, 'success', 'Payroll re-opened as draft.');
+  res.redirect(`/payroll/${req.params.id}`);
+}));
+
+router.post('/payroll/:id/delete', ah(async (req, res) => {
+  const run = await loadRun(req.params.id);
+  if (run && run.status === 'draft') {
+    await db.q('DELETE FROM payslips WHERE run_id = ?', [run.id]);
+    await db.q('DELETE FROM payroll_runs WHERE id = ?', [run.id]);
+    flash(req, 'success', 'Draft payroll deleted.');
+  }
+  res.redirect('/payroll');
+}));
+
+router.post('/payroll/:id/email', ah(async (req, res) => {
+  const run = await loadRun(req.params.id);
+  if (!run || run.status !== 'finalized') { flash(req, 'error', 'Finalize payroll before emailing payslips.'); return res.redirect(`/payroll/${req.params.id}`); }
+  const slips = await slipsOf(run.id);
+  let ok = 0, fail = 0;
+  for (const s of slips) {
+    const to = s.email || s.personal_email;
+    if (!U.isEmail(to)) { fail++; continue; }
+    const r = await mailer.sendTemplate('payslip', to, {
+      employee_name: s.full_name, month: U.monthLabel(run.month), net_pay: U.money(s.net_pay), payslip_link: `${svc.baseUrl(req)}/payslips/${s.id}`,
+    });
+    if (r.ok) { ok++; await db.update('payslips', { emailed_at: U.nowSql() }, s.id); } else fail++;
+  }
+  flash(req, fail ? 'warning' : 'success', `Payslip emails: ${ok} sent, ${fail} failed. See Email Log for details.`);
+  res.redirect(`/payroll/${run.id}`);
+}));
+
+const csvCell = (v) => {
+  const s = String(v ?? '');
+  const safe = /^[=+\-@]/.test(s) ? "'" + s : s;
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+router.get('/payroll/:id/export', ah(async (req, res) => {
+  const run = await loadRun(req.params.id);
+  if (!run) return res.redirect('/payroll');
+  const slips = await slipsOf(run.id);
+  const bank = req.query.type === 'bank';
+  const head = bank
+    ? ['Emp Code', 'Name', 'Account Holder', 'Bank', 'Account No', 'IFSC', 'Net Pay']
+    : ['Emp Code', 'Name', 'Department', 'Designation', 'Days', 'LOP', 'Paid Days', 'Basic', 'HRA', 'Conveyance', 'Medical', 'Special', 'Other Earnings', 'Gross', 'PF', 'ESI', 'PT', 'TDS', 'Other Deductions', 'Total Deductions', 'Net Pay', 'PF (Employer)', 'ESI (Employer)'];
+  const lines = [head.join(',')];
+  for (const s of slips) {
+    const row = bank
+      ? [s.emp_code, s.full_name, s.account_holder || s.full_name, s.bank_name, s.bank_account, s.bank_ifsc, s.net_pay]
+      : [s.emp_code, s.full_name, s.dept, s.designation, s.days_in_month, s.lop_days, s.paid_days, s.basic, s.hra, s.conveyance, s.medical, s.special, s.other_earnings, s.gross,
+        s.pf_employee, s.esi_employee, s.professional_tax, s.tds, s.other_deductions, s.total_deductions, s.net_pay, s.pf_employer, s.esi_employer];
+    lines.push(row.map(csvCell).join(','));
+  }
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="${bank ? 'bank-transfer' : 'payroll'}-${run.month}.csv"`);
+  res.send('﻿' + lines.join('\r\n'));
+}));
+
+module.exports = router;

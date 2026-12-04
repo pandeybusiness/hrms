@@ -1,0 +1,24 @@
+<%- include('partials/header') %>
+<div class="toolbar">
+  <a href="/holidays?year=<%= year - 1 %>" class="btn btn-light">‹ <%= year - 1 %></a>
+  <b style="font-size:16px"><%= year %></b>
+  <a href="/holidays?year=<%= year + 1 %>" class="btn btn-light"><%= year + 1 %> ›</a>
+</div>
+<div class="grid g-side">
+  <div class="card table-wrap">
+    <% if (!holidays.length) { %><div class="empty">No holidays added for <%= year %>.</div><% } else { %>
+    <table class="t"><tr><th>Date</th><th>Day</th><th>Holiday</th><th></th></tr>
+      <% holidays.forEach(function (h) { %><tr><td><%= u.fdate(h.hdate) %></td><td><%= ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][u.parseDate(h.hdate).getDay()] %></td><td><%= h.name %></td>
+        <td class="right"><form method="post" action="/holidays" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= h.id %>"><input type="hidden" name="hdate" value="<%= h.hdate %>"><button class="btn btn-sm btn-light" name="action" value="delete">Remove</button></form></td></tr><% }) %>
+    </table><% } %>
+  </div>
+  <form method="post" action="/holidays" class="card">
+    <%- csrfField %>
+    <h2>Add holiday</h2>
+    <div class="f"><label>Date</label><input type="date" name="hdate" required></div>
+    <div class="f"><label>Name</label><input type="text" name="name" required placeholder="e.g. Diwali"></div>
+    <button class="btn">Add holiday</button>
+    <p class="hint">Holidays are excluded from leave day counts. Weekly off days are set in Settings → General.</p>
+  </form>
+</div>
+<%- include('partials/footer') %>

@@ -1,0 +1,35 @@
+<%- include('../partials/header') %>
+<form class="toolbar" method="get" action="/candidates">
+  <select name="job" style="max-width:260px" onchange="this.form.submit()">
+    <option value="">All positions</option>
+    <% jobs.forEach(function (j) { %><option value="<%= j.id %>" <%= query.job == j.id ? 'selected' : '' %>><%= j.title %><%= j.status !== 'open' ? ' (' + j.status + ')' : '' %></option><% }) %>
+  </select>
+  <input type="hidden" name="status" value="<%= query.status || '' %>">
+  <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Search name, email, phone" style="max-width:260px">
+  <button class="btn btn-light">Search</button>
+  <span class="grow"></span>
+  <a href="/candidates/new<%= query.job ? '?job=' + query.job : '' %>" class="btn">+ Add candidate</a>
+</form>
+<div class="pills">
+  <% const total = Object.values(counts).reduce(function (a, b) { return a + b; }, 0); %>
+  <a href="/candidates?job=<%= query.job || '' %>" class="<%= !query.status ? 'active' : '' %>">All <span class="c"><%= total %></span></a>
+  <% Object.keys(u.CANDIDATE_STATUSES).forEach(function (k) { %>
+    <a href="/candidates?job=<%= query.job || '' %>&status=<%= k %>" class="<%= query.status === k ? 'active' : '' %>"><%= u.CANDIDATE_STATUSES[k] %> <span class="c"><%= counts[k] || 0 %></span></a>
+  <% }) %>
+</div>
+<div class="card table-wrap">
+  <% if (!candidates.length) { %><div class="empty">No candidates found.</div><% } else { %>
+  <table class="t">
+    <tr><th>Candidate</th><th>Position</th><th>Experience</th><th class="num">Expected CTC</th><th>Source</th><th>Applied</th><th>Status</th></tr>
+    <% candidates.forEach(function (c) { %><tr>
+      <td><a href="/candidates/<%= c.id %>"><b><%= c.name %></b></a><div class="small muted"><%= c.email %> · <%= c.phone || '' %></div></td>
+      <td><%= c.job_title || '-' %></td>
+      <td><%= c.experience_years != null ? c.experience_years + ' yrs' : '-' %><div class="small muted"><%= c.notice_period || '' %></div></td>
+      <td class="num"><%= c.expected_ctc ? u.money(c.expected_ctc) : '-' %></td>
+      <td><%= c.source %></td>
+      <td class="nowrap"><%= u.fdate(c.created_at) %></td>
+      <td><%- u.badge(c.status) %></td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+<%- include('../partials/footer') %>

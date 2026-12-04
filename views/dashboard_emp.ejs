@@ -1,0 +1,42 @@
+<%- include('partials/header') %>
+<div class="grid g-side">
+  <div>
+    <div class="card">
+      <div class="card-h"><h2>Hello, <%= emp.full_name.split(' ')[0] %> 👋</h2><span class="muted"><%= emp.emp_code %> · <%= emp.designation || '' %><%= emp.dept ? ' · ' + emp.dept : '' %></span></div>
+      <h3>Today – <%= u.fdate(u.ymd()) %></h3>
+      <% if (!today) { %>
+        <form method="post" action="/me/checkin" class="inline-form">
+          <%- csrfField %>
+          <button class="btn btn-green" name="mode" value="office">Check in (Office)</button>
+          <button class="btn btn-light" name="mode" value="wfh">Check in (WFH)</button>
+        </form>
+      <% } else { %>
+        <p><%- u.badge(today.status) %>
+          <% if (today.check_in) { %> In: <b><%= today.check_in.slice(0,5) %></b><% } %>
+          <% if (today.check_out) { %> · Out: <b><%= today.check_out.slice(0,5) %></b><% } %></p>
+        <% if (today.check_in && !today.check_out) { %>
+          <form method="post" action="/me/checkin"><%- csrfField %><button class="btn btn-amber">Check out</button></form>
+        <% } %>
+      <% } %>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Leave balance (<%= new Date().getFullYear() %>)</h2><a href="/me/leaves" class="btn btn-sm">Apply leave</a></div>
+      <table class="t"><tr><th>Type</th><th class="num">Quota</th><th class="num">Used</th><th class="num">Pending</th><th class="num">Balance</th></tr>
+        <% balances.forEach(function (b) { %><tr><td><%= b.name %></td><td class="num"><%= b.is_paid ? b.annual_quota : '-' %></td><td class="num"><%= b.used %></td><td class="num"><%= b.pending %></td><td class="num"><b><%= b.is_paid ? b.balance : '-' %></b></td></tr><% }) %>
+      </table>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-h"><h2>Recent payslips</h2><a href="/me/payslips">All</a></div>
+      <% if (!slips.length) { %><p class="muted">No payslips yet.</p><% } %>
+      <% slips.forEach(function (p) { %><p><a href="/payslips/<%= p.id %>"><%= u.monthLabel(p.month) %></a> <span class="muted">– <%= u.money(p.net_pay) %></span></p><% }) %>
+    </div>
+    <div class="card">
+      <h2>Upcoming holidays</h2>
+      <% if (!holidays.length) { %><p class="muted">None listed.</p><% } %>
+      <% holidays.forEach(function (h) { %><p><b><%= u.fdate(h.hdate) %></b> – <%= h.name %></p><% }) %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

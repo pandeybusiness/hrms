@@ -1,0 +1,71 @@
+<%- include('../partials/public_header') %>
+<%
+  const v = function (k) { return old[k] !== undefined ? old[k] : (emp[k] || ''); };
+  const have = {};
+  docs.forEach(function (d) { have[d.doc_type] = d.original_name; });
+%>
+<div class="card">
+  <h1 style="margin:0">Onboarding Form</h1>
+  <p class="muted mt0">Welcome <b><%= emp.full_name %></b>! Your Employee ID is <b><%= emp.emp_code %></b><%= emp.designation ? ' · ' + emp.designation : '' %><%= emp.date_of_joining ? ' · Joining ' + u.fdate(emp.date_of_joining) : '' %>.<br>
+  Please fill in your details and upload clear scans of your documents. Fields marked <span class="req">*</span> are required.</p>
+</div>
+<form method="post" enctype="multipart/form-data">
+  <%- csrfField %>
+  <fieldset class="card"><legend>Personal details</legend>
+    <div class="grid g3">
+      <div class="f"><label>Full name (as per PAN) <span class="req">*</span></label><input type="text" name="full_name" value="<%= v('full_name') %>" required></div>
+      <div class="f"><label>Mobile <span class="req">*</span></label><input type="tel" name="phone" value="<%= v('phone') %>" required></div>
+      <div class="f"><label>Date of birth <span class="req">*</span></label><input type="date" name="dob" value="<%= v('dob') %>" required></div>
+      <div class="f"><label>Gender</label><select name="gender"><% ['', 'Male', 'Female', 'Other'].forEach(function (g) { %><option <%= v('gender') === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
+      <div class="f"><label>Marital status</label><select name="marital_status"><% ['', 'Single', 'Married', 'Other'].forEach(function (g) { %><option <%= v('marital_status') === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
+      <div class="f"><label>Blood group</label><select name="blood_group"><% ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].forEach(function (g) { %><option <%= v('blood_group') === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
+      <div class="f"><label>Father's / spouse name</label><input type="text" name="father_name" value="<%= v('father_name') %>"></div>
+      <div class="f"><label>Nationality</label><input type="text" name="nationality" value="<%= v('nationality') || 'Indian' %>"></div>
+    </div>
+    <div class="grid g2">
+      <div class="f"><label>Current address <span class="req">*</span></label><textarea name="current_address" rows="3" required><%= v('current_address') %></textarea></div>
+      <div class="f"><label>Permanent address <label class="check" style="display:inline-flex;font-weight:400;margin-left:8px"><input type="checkbox" id="same_addr"> same as current</label></label><textarea name="permanent_address" rows="3"><%= v('permanent_address') %></textarea></div>
+    </div>
+  </fieldset>
+  <fieldset class="card"><legend>Emergency contact</legend>
+    <div class="grid g3">
+      <div class="f"><label>Name <span class="req">*</span></label><input type="text" name="emergency_name" value="<%= v('emergency_name') %>" required></div>
+      <div class="f"><label>Relation</label><input type="text" name="emergency_relation" value="<%= v('emergency_relation') %>"></div>
+      <div class="f"><label>Phone <span class="req">*</span></label><input type="tel" name="emergency_phone" value="<%= v('emergency_phone') %>" required></div>
+    </div>
+  </fieldset>
+  <fieldset class="card"><legend>Statutory &amp; bank details</legend>
+    <div class="grid g3">
+      <div class="f"><label>PAN <span class="req">*</span></label><input type="text" name="pan" value="<%= v('pan') %>" required maxlength="10" placeholder="ABCDE1234F" style="text-transform:uppercase"></div>
+      <div class="f"><label>Aadhaar number <span class="req">*</span></label><input type="text" name="aadhaar" value="<%= v('aadhaar') %>" required maxlength="14" inputmode="numeric"></div>
+      <div class="f"><label>UAN (if any)</label><input type="text" name="uan" value="<%= v('uan') %>"></div>
+      <div class="f"><label>ESI number (if any)</label><input type="text" name="esi_no" value="<%= v('esi_no') %>"></div>
+      <div class="f"><label>Bank name <span class="req">*</span></label><input type="text" name="bank_name" value="<%= v('bank_name') %>" required></div>
+      <div class="f"><label>Account holder name</label><input type="text" name="account_holder" value="<%= v('account_holder') %>"></div>
+      <div class="f"><label>Account number <span class="req">*</span></label><input type="text" name="bank_account" value="<%= v('bank_account') %>" required inputmode="numeric"></div>
+      <div class="f"><label>Confirm account number <span class="req">*</span></label><input type="text" name="bank_account_confirm" value="<%= v('bank_account') %>" required inputmode="numeric"></div>
+      <div class="f"><label>IFSC <span class="req">*</span></label><input type="text" name="bank_ifsc" value="<%= v('bank_ifsc') %>" required maxlength="11" placeholder="HDFC0001234" style="text-transform:uppercase"></div>
+    </div>
+  </fieldset>
+  <fieldset class="card"><legend>Education &amp; experience</legend>
+    <div class="grid g2">
+      <div class="f"><label>Qualifications</label><textarea name="qualification" rows="3" placeholder="Degree, institute, year, %"><%= v('qualification') %></textarea></div>
+      <div class="f"><label>Previous employment</label><textarea name="prev_employment" rows="3" placeholder="Company, designation, from–to"><%= v('prev_employment') %></textarea></div>
+    </div>
+  </fieldset>
+  <fieldset class="card"><legend>Documents (PDF / JPG / PNG, max 5 MB each)</legend>
+    <div class="grid g2">
+      <% DOCS.forEach(function (d) { %>
+        <div class="f"><label><%= d[1] %> <% if (d[2]) { %><span class="req">*</span><% } %></label>
+          <input type="file" name="<%= d[0] %>" accept=".pdf,.jpg,.jpeg,.png" <%= d[2] && !have[d[1]] ? 'required' : '' %>>
+          <% if (have[d[1]]) { %><div class="hint">✔ Uploaded: <%= have[d[1]] %> (choose a file to replace)</div><% } %>
+        </div>
+      <% }) %>
+    </div>
+  </fieldset>
+  <div class="card">
+    <label class="check"><input type="checkbox" name="declaration" value="1" required> I declare that the information and documents provided are true and correct to the best of my knowledge.</label>
+    <button class="btn btn-green mt">Submit onboarding form</button>
+  </div>
+</form>
+<%- include('../partials/public_footer') %>

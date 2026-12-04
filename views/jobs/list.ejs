@@ -1,0 +1,33 @@
+<%- include('../partials/header') %>
+<div class="toolbar">
+  <div class="pills grow" style="margin:0">
+    <a href="/jobs" class="<%= !status ? 'active' : '' %>">All</a>
+    <a href="/jobs?status=open" class="<%= status === 'open' ? 'active' : '' %>">Open</a>
+    <a href="/jobs?status=closed" class="<%= status === 'closed' ? 'active' : '' %>">Closed</a>
+    <a href="/jobs?status=draft" class="<%= status === 'draft' ? 'active' : '' %>">Draft</a>
+  </div>
+  <a href="/careers" target="_blank" class="btn btn-light">Careers page ↗</a>
+  <a href="/jobs/new" class="btn">+ New job opening</a>
+</div>
+<div class="card table-wrap">
+  <% if (!jobs.length) { %><div class="empty">No job openings yet. <a href="/jobs/new">Create the first one</a>.</div><% } else { %>
+  <table class="t">
+    <tr><th>Position</th><th>Department</th><th>Location</th><th class="num">Openings</th><th class="num">Applicants</th><th>Status</th><th></th></tr>
+    <% jobs.forEach(function (j) { %><tr>
+      <td><a href="/candidates?job=<%= j.id %>"><b><%= j.title %></b></a><div class="small muted"><%= j.employment_type || '' %><%= j.experience ? ' · ' + j.experience : '' %> · posted <%= u.fdate(j.created_at) %></div></td>
+      <td><%= j.dept || '-' %></td>
+      <td><%= j.location || '-' %></td>
+      <td class="num"><%= j.openings %></td>
+      <td class="num"><a href="/candidates?job=<%= j.id %>"><%= j.total %></a><% if (j.new_count) { %> <span class="badge badge-amber"><%= j.new_count %> new</span><% } %><div class="small muted"><%= j.hired %> hired</div></td>
+      <td><%- u.badge(j.status) %></td>
+      <td class="nowrap right">
+        <a href="/jobs/<%= j.id %>/edit" class="btn btn-sm btn-light">Edit</a>
+        <form method="post" action="/jobs/<%= j.id %>/status" class="inline"><%- csrfField %>
+          <% if (j.status === 'open') { %><button class="btn btn-sm btn-light" name="status" value="closed">Close</button><% } else { %><button class="btn btn-sm btn-light" name="status" value="open">Open</button><% } %>
+        </form>
+        <% if (!j.total) { %><form method="post" action="/jobs/<%= j.id %>/delete" class="inline" data-confirm="Delete this job?"><%- csrfField %><button class="btn btn-sm btn-light">Delete</button></form><% } %>
+      </td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+<%- include('../partials/footer') %>

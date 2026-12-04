@@ -1,0 +1,7 @@
+<%- include('../partials/public_header') %>
+<div class="card empty" style="padding:44px">
+  <h1 style="margin-top:0"><%= heading %></h1>
+  <p style="font-size:15px"><%= text %></p>
+  <% if (typeof link !== 'undefined' && link) { %><p><a class="btn" href="<%= link %>"><%= (typeof linkText !== 'undefined' && linkText) || 'Continue' %></a></p><% } %>
+</div>
+<%- include('../partials/public_footer') %>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title ? title + ' · ' : '' %><%= s.company_name %></title>
+<link rel="stylesheet" href="/style.css?v=1">
+</head>
+<body class="public">
+<header class="pub-head no-print">
+  <a href="/careers" class="brand-pub">
+    <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt=""><% } else { %><span class="logo"><%= (s.company_name || 'H')[0] %></span><% } %>
+    <strong><%= s.company_name %></strong>
+  </a>
+  <a href="/careers" class="muted">Careers</a>
+</header>
+<main class="pub-main">
+<% flash.forEach(function (f) { %><div class="alert alert-<%= f.type %>"><%= f.msg %></div><% }) %>

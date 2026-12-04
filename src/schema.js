@@ -1,0 +1,351 @@
+'use strict';
+const db = require('./db');
+
+const SCHEMA_VERSION = 1;
+const T = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS settings (
+    k VARCHAR(100) NOT NULL PRIMARY KEY,
+    v MEDIUMTEXT NULL
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS departments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(120) NOT NULL UNIQUE,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    email VARCHAR(190) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(20) NOT NULL DEFAULT 'employee',
+    employee_id INT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    must_change_password TINYINT(1) NOT NULL DEFAULT 0,
+    last_login DATETIME NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(employee_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS files (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    owner_type VARCHAR(20) NOT NULL,
+    owner_id INT NOT NULL,
+    doc_type VARCHAR(80) NOT NULL,
+    original_name VARCHAR(255) NOT NULL,
+    mime VARCHAR(100) NOT NULL,
+    size INT NOT NULL,
+    data LONGBLOB NOT NULL,
+    uploaded_by VARCHAR(20) NOT NULL DEFAULT 'hr',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(owner_type, owner_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS jobs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(190) NOT NULL,
+    department_id INT NULL,
+    location VARCHAR(150) NULL,
+    employment_type VARCHAR(40) NULL,
+    openings INT NOT NULL DEFAULT 1,
+    experience VARCHAR(80) NULL,
+    salary_range VARCHAR(80) NULL,
+    description TEXT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'open',
+    created_by INT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS candidates (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    job_id INT NULL,
+    name VARCHAR(150) NOT NULL,
+    email VARCHAR(190) NOT NULL,
+    phone VARCHAR(30) NULL,
+    location VARCHAR(120) NULL,
+    experience_years DECIMAL(4,1) NULL,
+    current_ctc DECIMAL(12,2) NULL,
+    expected_ctc DECIMAL(12,2) NULL,
+    notice_period VARCHAR(50) NULL,
+    linkedin VARCHAR(255) NULL,
+    resume_file_id INT NULL,
+    source VARCHAR(50) NOT NULL DEFAULT 'careers',
+    status VARCHAR(30) NOT NULL DEFAULT 'applied',
+    notes TEXT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL,
+    INDEX(job_id), INDEX(status), INDEX(email)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS candidate_activity (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    candidate_id INT NOT NULL,
+    user_id INT NULL,
+    action VARCHAR(500) NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(candidate_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS interviews (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    candidate_id INT NOT NULL,
+    round_name VARCHAR(100) NOT NULL,
+    interviewer VARCHAR(150) NULL,
+    interviewer_email VARCHAR(190) NULL,
+    scheduled_at DATETIME NOT NULL,
+    duration_min INT NOT NULL DEFAULT 30,
+    mode VARCHAR(30) NOT NULL DEFAULT 'In-person',
+    location VARCHAR(255) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'scheduled',
+    rating TINYINT NULL,
+    result VARCHAR(20) NOT NULL DEFAULT 'pending',
+    feedback TEXT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(candidate_id), INDEX(scheduled_at)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS offers (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    candidate_id INT NOT NULL,
+    designation VARCHAR(150) NOT NULL,
+    department_id INT NULL,
+    work_location VARCHAR(150) NULL,
+    reporting_to VARCHAR(150) NULL,
+    joining_date DATE NULL,
+    ctc_annual DECIMAL(12,2) NOT NULL DEFAULT 0,
+    expiry_date DATE NULL,
+    body MEDIUMTEXT NULL,
+    token VARCHAR(64) NULL UNIQUE,
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    sent_at DATETIME NULL,
+    responded_at DATETIME NULL,
+    signature_name VARCHAR(150) NULL,
+    response_remarks TEXT NULL,
+    response_ip VARCHAR(45) NULL,
+    created_by INT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(candidate_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS employees (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    emp_code VARCHAR(30) NOT NULL UNIQUE,
+    candidate_id INT NULL,
+    offer_id INT NULL,
+    full_name VARCHAR(150) NOT NULL,
+    email VARCHAR(190) NULL,
+    personal_email VARCHAR(190) NULL,
+    phone VARCHAR(30) NULL,
+    dob DATE NULL,
+    gender VARCHAR(20) NULL,
+    marital_status VARCHAR(20) NULL,
+    father_name VARCHAR(150) NULL,
+    blood_group VARCHAR(5) NULL,
+    nationality VARCHAR(60) NULL,
+    current_address TEXT NULL,
+    permanent_address TEXT NULL,
+    emergency_name VARCHAR(150) NULL,
+    emergency_relation VARCHAR(60) NULL,
+    emergency_phone VARCHAR(30) NULL,
+    pan VARCHAR(20) NULL,
+    aadhaar VARCHAR(20) NULL,
+    uan VARCHAR(30) NULL,
+    esi_no VARCHAR(30) NULL,
+    bank_name VARCHAR(120) NULL,
+    account_holder VARCHAR(150) NULL,
+    bank_account VARCHAR(40) NULL,
+    bank_ifsc VARCHAR(20) NULL,
+    qualification TEXT NULL,
+    prev_employment TEXT NULL,
+    department_id INT NULL,
+    designation VARCHAR(150) NULL,
+    reporting_to VARCHAR(150) NULL,
+    employment_type VARCHAR(40) NOT NULL DEFAULT 'Full-time',
+    work_location VARCHAR(150) NULL,
+    date_of_joining DATE NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'onboarding',
+    exit_date DATE NULL,
+    exit_reason TEXT NULL,
+    onboarding_token VARCHAR(64) NULL UNIQUE,
+    onboarding_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    onboarding_submitted_at DATETIME NULL,
+    onboarding_checklist TEXT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL,
+    INDEX(status), INDEX(department_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS salary_structures (
+    employee_id INT NOT NULL PRIMARY KEY,
+    ctc_annual DECIMAL(12,2) NOT NULL DEFAULT 0,
+    basic DECIMAL(12,2) NOT NULL DEFAULT 0,
+    hra DECIMAL(12,2) NOT NULL DEFAULT 0,
+    conveyance DECIMAL(12,2) NOT NULL DEFAULT 0,
+    medical DECIMAL(12,2) NOT NULL DEFAULT 0,
+    special DECIMAL(12,2) NOT NULL DEFAULT 0,
+    pf_applicable TINYINT(1) NOT NULL DEFAULT 1,
+    esi_applicable TINYINT(1) NOT NULL DEFAULT 1,
+    pt_applicable TINYINT(1) NOT NULL DEFAULT 1,
+    tds_monthly DECIMAL(12,2) NOT NULL DEFAULT 0,
+    effective_from DATE NULL,
+    updated_at DATETIME NULL
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS attendance (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    att_date DATE NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    check_in TIME NULL,
+    check_out TIME NULL,
+    note VARCHAR(255) NULL,
+    UNIQUE KEY uq_emp_date (employee_id, att_date)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS leave_types (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    code VARCHAR(10) NOT NULL,
+    annual_quota DECIMAL(5,1) NOT NULL DEFAULT 0,
+    is_paid TINYINT(1) NOT NULL DEFAULT 1,
+    active TINYINT(1) NOT NULL DEFAULT 1
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS leave_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    leave_type_id INT NOT NULL,
+    from_date DATE NOT NULL,
+    to_date DATE NOT NULL,
+    days DECIMAL(5,1) NOT NULL,
+    half_day TINYINT(1) NOT NULL DEFAULT 0,
+    reason TEXT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    reviewed_by INT NULL,
+    review_note VARCHAR(255) NULL,
+    reviewed_at DATETIME NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(employee_id), INDEX(status)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS holidays (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    hdate DATE NOT NULL UNIQUE,
+    name VARCHAR(150) NOT NULL
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS payroll_runs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    month CHAR(7) NOT NULL UNIQUE,
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    created_by INT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    finalized_at DATETIME NULL
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS payslips (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    run_id INT NOT NULL,
+    employee_id INT NOT NULL,
+    days_in_month INT NOT NULL,
+    lop_days DECIMAL(5,1) NOT NULL DEFAULT 0,
+    paid_days DECIMAL(5,1) NOT NULL DEFAULT 0,
+    basic DECIMAL(12,2) NOT NULL DEFAULT 0,
+    hra DECIMAL(12,2) NOT NULL DEFAULT 0,
+    conveyance DECIMAL(12,2) NOT NULL DEFAULT 0,
+    medical DECIMAL(12,2) NOT NULL DEFAULT 0,
+    special DECIMAL(12,2) NOT NULL DEFAULT 0,
+    other_earnings DECIMAL(12,2) NOT NULL DEFAULT 0,
+    gross DECIMAL(12,2) NOT NULL DEFAULT 0,
+    pf_employee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    esi_employee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    professional_tax DECIMAL(12,2) NOT NULL DEFAULT 0,
+    tds DECIMAL(12,2) NOT NULL DEFAULT 0,
+    other_deductions DECIMAL(12,2) NOT NULL DEFAULT 0,
+    total_deductions DECIMAL(12,2) NOT NULL DEFAULT 0,
+    net_pay DECIMAL(12,2) NOT NULL DEFAULT 0,
+    pf_employer DECIMAL(12,2) NOT NULL DEFAULT 0,
+    esi_employer DECIMAL(12,2) NOT NULL DEFAULT 0,
+    remarks VARCHAR(255) NULL,
+    emailed_at DATETIME NULL,
+    UNIQUE KEY uq_run_emp (run_id, employee_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS email_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    to_email VARCHAR(255) NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    template VARCHAR(50) NULL,
+    status VARCHAR(10) NOT NULL,
+    error TEXT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  ) ${T}`,
+];
+
+const DEFAULT_OFFER_TEMPLATE = `<p style="text-align:right">Date: {{date}}</p>
+<p><strong>{{candidate_name}}</strong><br>{{candidate_email}}</p>
+<p><strong>Subject: Offer of Employment – {{designation}}</strong></p>
+<p>Dear {{candidate_first_name}},</p>
+<p>We are pleased to offer you the position of <strong>{{designation}}</strong> in the <strong>{{department}}</strong> department at <strong>{{company_name}}</strong>. We were impressed with your skills and experience and believe you will be a valuable addition to our team.</p>
+<p><strong>1. Date of Joining:</strong> Your expected date of joining is <strong>{{joining_date}}</strong>.</p>
+<p><strong>2. Place of Work:</strong> {{work_location}}. You will report to {{reporting_to}}.</p>
+<p><strong>3. Compensation:</strong> Your annual Cost to Company (CTC) will be <strong>{{ctc_annual}}</strong> ({{ctc_words}}). The indicative monthly break-up is given below:</p>
+{{salary_table}}
+<p><strong>4. Probation:</strong> You will be on probation for six (6) months from your date of joining, which may be extended at the discretion of the management.</p>
+<p><strong>5. Notice Period:</strong> During probation either party may end the employment with 15 days' notice. After confirmation the notice period is 30 days.</p>
+<p><strong>6. Documents:</strong> This offer is subject to verification of your documents, credentials and background. Please keep your PAN, Aadhaar, educational certificates, previous employment letters and bank details ready for onboarding.</p>
+<p><strong>7. Confidentiality:</strong> You are required to keep all company information confidential during and after your employment.</p>
+<p>Please accept this offer on or before <strong>{{expiry_date}}</strong>, after which it lapses automatically.</p>
+<p>We look forward to welcoming you to {{company_name}}.</p>
+<p>Warm regards,<br><strong>{{hr_name}}</strong><br>{{company_name}}<br>{{company_address}}</p>`;
+
+const DEFAULT_SETTINGS = {
+  company_name: 'Custin',
+  company_address: '',
+  company_phone: '',
+  company_website: 'https://custin.in',
+  company_logo_url: '',
+  hr_name: 'HR Team',
+  hr_email: '',
+  emp_prefix: 'CUS',
+  emp_padding: '4',
+  emp_next_seq: '1',
+  weekly_off: '0',
+  smtp_provider: 'hostinger',
+  smtp_host: 'smtp.hostinger.com',
+  smtp_port: '465',
+  smtp_secure: 'ssl',
+  smtp_user: '',
+  smtp_pass: '',
+  mail_from_email: '',
+  mail_from_name: 'Custin HR',
+  mail_enabled: '1',
+  salary_basic_pct: '50',
+  salary_hra_pct: '40',
+  salary_conveyance: '1600',
+  salary_medical: '1250',
+  pf_rate: '12',
+  pf_wage_cap: '15000',
+  esi_emp_rate: '0.75',
+  esi_er_rate: '3.25',
+  esi_limit: '21000',
+  pt_amount: '200',
+  pt_threshold: '15000',
+  offer_validity_days: '7',
+  offer_template: DEFAULT_OFFER_TEMPLATE,
+};
+
+async function migrate() {
+  for (const sql of TABLES) await db.q(sql);
+  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
+    await db.q('INSERT IGNORE INTO settings (k, v) VALUES (?, ?)', [k, v]);
+  }
+  if ((await db.val('SELECT COUNT(*) FROM departments')) === 0) {
+    for (const d of ['Human Resources', 'Engineering', 'Sales', 'Marketing', 'Operations', 'Finance', 'Customer Support']) {
+      await db.q('INSERT INTO departments (name) VALUES (?)', [d]);
+    }
+  }
+  if ((await db.val('SELECT COUNT(*) FROM leave_types')) === 0) {
+    for (const lt of [
+      ['Casual Leave', 'CL', 12, 1],
+      ['Sick Leave', 'SL', 6, 1],
+      ['Earned Leave', 'EL', 15, 1],
+      ['Leave Without Pay', 'LWP', 0, 0],
+    ]) {
+      await db.q('INSERT INTO leave_types (name, code, annual_quota, is_paid) VALUES (?,?,?,?)', lt);
+    }
+  }
+  await db.q(
+    "INSERT INTO settings (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)",
+    [String(SCHEMA_VERSION)]
+  );
+}
+
+module.exports = { migrate, DEFAULT_OFFER_TEMPLATE, DEFAULT_SETTINGS };

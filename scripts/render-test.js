@@ -1,0 +1,79 @@
+'use strict';
+// Renders every main view with sample data to catch template runtime errors (no DB needed).
+const path = require('path');
+const ejs = require('ejs');
+const U = require('../src/util');
+const { DEFAULT_SETTINGS } = require('../src/schema');
+const mailer = require('../src/mailer');
+
+const V = (f) => path.join(__dirname, '..', 'views', f);
+const admin = { id: 1, name: 'Admin', email: 'a@x.com', role: 'admin', employee_id: 5 };
+const base = (extra = {}) => ({
+  s: { ...DEFAULT_SETTINGS }, u: U, user: admin, isStaff: true, path: '/', query: {}, csrf: 'x', csrfField: '', flash: [{ type: 'success', msg: 'ok' }],
+  navCounts: { leaves: 2, onboarding: 1, applied: 3 }, title: 'T', ...extra,
+});
+const cand = { id: 1, name: 'Ravi Kumar', email: 'r@x.com', phone: '9', status: 'interview', job_title: 'Dev', job_id: 1, experience_years: 3, expected_ctc: 600000, current_ctc: 400000, source: 'careers', created_at: '2026-12-01 10:00:00', resume_file_id: 3 };
+const emp = { id: 5, emp_code: 'CUS0001', full_name: 'Ravi Kumar', status: 'onboarding', onboarding_status: 'submitted', designation: 'Dev', dept: 'Engineering', date_of_joining: '2026-12-15', onboarding_token: 'ab', email: 'r@custin.in', bank_account: '123456789', onboarding_submitted_at: '2026-12-03 10:00:00', check_in: null };
+const slip = { id: 1, employee_id: 5, emp_code: 'CUS0001', full_name: 'Ravi', designation: 'Dev', days_in_month: 30, lop_days: 1, paid_days: 29, basic: 1, hra: 1, conveyance: 1, medical: 1, special: 1, other_earnings: 0, gross: 5, pf_employee: 1, esi_employee: 0, professional_tax: 200, tds: 0, other_deductions: 0, total_deductions: 201, net_pay: 100, pf_employer: 1, esi_employer: 0, month: '2026-11', run_status: 'finalized', emailed_at: null };
+const types = [{ id: 1, name: 'Casual', code: 'CL', annual_quota: 12, is_paid: 1, active: 1, used: 1, pending: 0, balance: 11 }];
+const providers = { hostinger: { label: 'H', host: 'h', port: '465', secure: 'ssl', help: 'x' }, custom: { label: 'C', host: '', port: '587', secure: 'tls', help: 'y' } };
+const templates = {};
+Object.keys(mailer.TEMPLATES).forEach((k) => { templates[k] = { ...mailer.TEMPLATES[k] }; });
+
+const cases = [
+  ['login.ejs', {}], ['setup.ejs', {}], ['error.ejs', { message: 'm' }], ['error.ejs', { message: 'm', user: null }],
+  ['profile.ejs', { emp }], ['profile.ejs', { emp: null }],
+  ['dashboard.ejs', { stats: { openJobs: 1, pipeline: 2, interviewsToday: 0, offersPending: 1, onboarding: 1, employees: 4, leavesPending: 0, presentToday: 3 }, funnel: [{ key: 'applied', label: 'Applied', count: 2 }], upcoming: [{ candidate_id: 1, cand_name: 'R', scheduled_at: '2026-12-05 11:00:00', round_name: 'HR', mode: 'Phone' }], recent: [cand], onboarding: [emp] }],
+  ['dashboard_emp.ejs', { emp, today: { status: 'present', check_in: '09:30:00', check_out: null }, balances: types, slips: [slip], holidays: [{ hdate: '2026-12-25', name: 'Xmas' }] }],
+  ['jobs/list.ejs', { jobs: [{ id: 1, title: 'Dev', status: 'open', total: 2, new_count: 1, hired: 0, openings: 1, created_at: '2026-12-01' }], status: null }],
+  ['jobs/form.ejs', { job: { status: 'open' }, departments: [{ id: 1, name: 'Eng' }] }],
+  ['candidates/list.ejs', { candidates: [cand], counts: { applied: 1 }, jobs: [{ id: 1, title: 'Dev', status: 'open' }] }],
+  ['candidates/form.ejs', { c: {}, jobs: [] }],
+  ['candidates/view.ejs', { c: cand, interviews: [{ id: 1, round_name: 'HR', scheduled_at: '2026-12-05 11:00:00', duration_min: 30, mode: 'Phone', status: 'completed', result: 'pass', rating: 4, feedback: 'good' }, { id: 2, round_name: 'Tech', scheduled_at: '2026-12-06 11:00:00', duration_min: 30, mode: 'Phone', status: 'scheduled', result: 'pending' }], offers: [{ id: 1, designation: 'Dev', ctc_annual: 600000, joining_date: '2026-12-15', status: 'sent' }], activity: [{ action: 'x', created_at: '2026-12-01 10:00:00', user_name: 'A' }], employee: { id: 5, emp_code: 'CUS0001', status: 'onboarding' }, jobs: [], staff: [{ name: 'A', email: 'a@x' }] }],
+  ['interviews/list.ejs', { interviews: [{ id: 1, candidate_id: 1, cand_name: 'R', scheduled_at: '2026-12-05 11:00:00', round_name: 'HR', mode: 'Phone', status: 'scheduled', result: 'pending' }], when: 'upcoming' }],
+  ['offers/list.ejs', { offers: [{ id: 1, candidate_id: 1, cand_name: 'R', designation: 'Dev', ctc_annual: 1, joining_date: '2026-12-15', status: 'sent' }], st: null }],
+  ['offers/form.ejs', { offer: { body: '<p>hi</p>', candidate_id: 1 }, cand, departments: [] }],
+  ['offers/view.ejs', { offer: { id: 1, cand_name: 'R', designation: 'D', ctc_annual: 1, status: 'accepted', body: '<p>x</p>', signature_name: 'R', responded_at: '2026-12-02 10:00:00' }, emp: { id: 5, emp_code: 'C' }, link: 'http://x' }],
+  ['public/careers.ejs', { user: null, jobs: [{ id: 1, title: 'Dev', dept: 'Eng', location: 'Noida' }] }],
+  ['public/job.ejs', { user: null, job: { id: 1, title: 'Dev', openings: 1, description: 'desc' }, old: {} }],
+  ['public/message.ejs', { user: null, heading: 'h', text: 't' }],
+  ['public/offer.ejs', { user: null, offer: { status: 'sent', body: '<p>x</p>', cand_name: 'R', expiry_date: '2026-12-10' }, expired: false }],
+  ['public/onboard.ejs', { user: null, emp, docs: [{ doc_type: 'PAN card', original_name: 'pan.pdf' }], DOCS: require('../src/routes/public').ONBOARD_DOCS, old: {} }],
+  ['onboarding/list.ejs', { rows: [{ ...emp, docs: 3 }], recent: [emp] }],
+  ['employees/list.ejs', { employees: [{ ...emp, ctc_annual: null }], departments: [], status: 'active' }],
+  ['employees/new.ejs', { departments: [], nextCode: 'CUS0002' }],
+  ['departments.ejs', { departments: [{ id: 1, name: 'Eng', emps: 1, jobs: 0 }] }],
+  ['attendance/daily.ejs', { date: '2026-12-04', employees: [{ ...emp, status: 'present', check_in: '09:00:00' }], ATT_STATUSES: { present: 'Present' }, holiday: null, isOff: false }],
+  ['attendance/monthly.ejs', { month: '2026-12', dim: 31, employees: [emp], grid: { 5: { 1: 'present', 2: 'half_day' } } }],
+  ['leaves/list.ejs', { requests: [{ id: 1, employee_id: 5, emp_code: 'C', full_name: 'R', type_name: 'CL', is_paid: 1, from_date: '2026-12-01', to_date: '2026-12-02', days: 2, status: 'pending', created_at: '2026-12-01' }], types, status: 'pending', employees: [emp] }],
+  ['holidays.ejs', { holidays: [{ id: 1, hdate: '2026-12-25', name: 'X' }], year: 2026 }],
+  ['payroll/list.ejs', { runs: [{ id: 1, month: '2026-11', emps: 1, gross: 1, ded: 1, net: 1, status: 'draft' }], noStructure: [emp], defaultMonth: '2026-11' }],
+  ['payroll/run.ejs', { run: { id: 1, month: '2026-11', status: 'draft' }, slips: [slip], totals: { gross: 1, pf_employee: 1, esi_employee: 1, professional_tax: 1, tds: 1, other_deductions: 1, total_deductions: 1, net_pay: 1, pf_employer: 1, esi_employer: 1 } }],
+  ['payroll/run.ejs', { run: { id: 1, month: '2026-11', status: 'finalized', finalized_at: '2026-12-01 10:00:00' }, slips: [slip], totals: { gross: 1, pf_employee: 1, esi_employee: 1, professional_tax: 1, tds: 1, other_deductions: 1, total_deductions: 1, net_pay: 1, pf_employer: 1, esi_employer: 1 } }],
+  ['payroll/payslip.ejs', { p: slip }],
+  ['me/attendance.ejs', { month: '2026-12', rows: [{ att_date: '2026-12-01', status: 'present', check_in: '09:00:00' }], summary: { present: 1 } }],
+  ['me/leaves.ejs', { balances: types, requests: [{ id: 1, type_name: 'CL', from_date: '2026-12-01', to_date: '2026-12-01', days: 1, status: 'pending' }] }],
+  ['me/payslips.ejs', { slips: [slip] }],
+  ['users.ejs', { users: [{ id: 1, name: 'A', email: 'a', role: 'admin', active: 1 }, { id: 2, name: 'B', email: 'b', role: 'hr', active: 0 }] }],
+  ['email_log.ejs', { logs: [{ created_at: '2026-12-01 10:00:00', to_email: 'a', subject: 's', status: 'failed', error: 'e' }] }],
+];
+['profile', 'documents', 'salary', 'onboarding', 'account', 'leaves', 'exit'].forEach((tab) => {
+  cases.push(['employees/view.ejs', { emp, tab, departments: [], docs: [{ id: 1, doc_type: 'Passport size photo', original_name: 'p.jpg', size: 2048, uploaded_by: 'employee', created_at: '2026-12-01', mime: 'image/jpeg' }], salary: { ctc_annual: 600000, basic: 1, pf_applicable: 1 }, account: tab === 'account' ? { email: 'x', role: 'employee', active: 1 } : null, balances: types, leaves: [], checklist: {}, CHECKLIST: ['a', 'b'], photo: { id: 1, mime: 'image/jpeg' }, slipPreview: slip, onboardingLink: 'http://x' }]);
+});
+['general', 'employee_id', 'email', 'payroll', 'offer', 'templates'].forEach((tab) => {
+  cases.push(['settings.ejs', { tab, MAIL_PROVIDERS: providers, templates, previewCode: 'CUS0001' }]);
+});
+
+(async () => {
+  let failed = 0;
+  for (const [file, data] of cases) {
+    try {
+      await ejs.renderFile(V(file), base(data));
+    } catch (e) {
+      failed++;
+      console.error(`FAIL ${file} ${data.tab || ''}:`, e.message.split('\n').slice(-2).join(' '));
+    }
+  }
+  console.log(failed ? `${failed} view(s) failed` : `All ${cases.length} view renders OK`);
+  process.exit(failed ? 1 : 0);
+})();

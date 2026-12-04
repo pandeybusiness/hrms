@@ -1,0 +1,35 @@
+<%- include('../partials/header') %>
+<div class="card no-print">
+  <div class="card-h">
+    <div><b><%= offer.cand_name %></b> · <%= offer.designation %> · <%= u.money(offer.ctc_annual) %>/yr · joining <%= u.fdate(offer.joining_date) %></div>
+    <%- u.badge(offer.status) %>
+  </div>
+  <% if (offer.status === 'sent') { %>
+    <p>Sent on <%= u.fdatetime(offer.sent_at) %> · valid till <b><%= u.fdate(offer.expiry_date) || '—' %></b></p>
+    <p class="small">Candidate link: <input type="text" readonly value="<%= link %>" onclick="this.select()" style="max-width:560px"></p>
+    <div class="form-actions">
+      <form method="post" action="/offers/<%= offer.id %>/resend" class="inline"><%- csrfField %><button class="btn btn-light">Resend email</button></form>
+      <form method="post" action="/offers/<%= offer.id %>/extend" class="inline-form"><%- csrfField %><div class="f"><input type="date" name="expiry_date" value="<%= offer.expiry_date || '' %>"></div><button class="btn btn-light">Update expiry</button></form>
+      <form method="post" action="/offers/<%= offer.id %>/mark-accepted" class="inline" data-confirm="Record acceptance on behalf of the candidate? This creates the employee ID and sends the onboarding form."><%- csrfField %><button class="btn btn-green">Mark accepted (offline)</button></form>
+      <form method="post" action="/offers/<%= offer.id %>/withdraw" class="inline" data-confirm="Withdraw this offer? The candidate link will stop working."><%- csrfField %><button class="btn btn-red">Withdraw</button></form>
+    </div>
+  <% } else if (offer.status === 'accepted') { %>
+    <div class="alert alert-success">Accepted on <%= u.fdatetime(offer.responded_at) %> — signed as "<b><%= offer.signature_name %></b>"<%= offer.response_ip ? ' from IP ' + offer.response_ip : '' %>.
+      <% if (emp) { %> Employee <a href="/employees/<%= emp.id %>?tab=onboarding"><b><%= emp.emp_code %></b></a> created.<% } %></div>
+    <% if (offer.response_remarks) { %><p>Remarks: <%= offer.response_remarks %></p><% } %>
+  <% } else if (offer.status === 'declined') { %>
+    <div class="alert alert-error">Declined on <%= u.fdatetime(offer.responded_at) %>. Reason: <%= offer.response_remarks || '—' %></div>
+  <% } %>
+  <button class="btn btn-light" onclick="window.print()">🖨 Print / Save as PDF</button>
+</div>
+<div class="paper">
+  <div class="lh">
+    <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt=""><% } else { %><h2><%= s.company_name %></h2><% } %>
+    <div class="right small muted"><%= s.company_address %><br><%= s.company_website %></div>
+  </div>
+  <%- offer.body %>
+  <% if (offer.status === 'accepted') { %>
+    <hr><p><b>Accepted by candidate:</b> <%= offer.signature_name %> on <%= u.fdatetime(offer.responded_at) %></p>
+  <% } %>
+</div>
+<%- include('../partials/footer') %>

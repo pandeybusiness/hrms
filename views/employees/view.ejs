@@ -1,0 +1,234 @@
+<%- include('../partials/header') %>
+<div class="card">
+  <div class="card-h">
+    <div style="display:flex;gap:14px;align-items:center">
+      <% if (photo && /^image\//.test(photo.mime)) { %><img src="/files/<%= photo.id %>" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover"><% } else { %><span class="avatar" style="width:64px;height:64px;font-size:26px"><%= emp.full_name[0] %></span><% } %>
+      <div>
+        <h2 style="margin:0"><%= emp.full_name %></h2>
+        <div class="muted"><b><%= emp.emp_code %></b> · <%= emp.designation || 'No designation' %><%= emp.dept ? ' · ' + emp.dept : '' %></div>
+        <div class="small muted">Joining: <%= u.fdate(emp.date_of_joining) || '-' %> · <%= emp.email || emp.personal_email || '' %> · <%= emp.phone || '' %></div>
+      </div>
+    </div>
+    <div><%- u.badge(emp.status) %> <% if (emp.status === 'onboarding') { %><%- u.badge(emp.onboarding_status, 'Form: ' + emp.onboarding_status) %><% } %></div>
+  </div>
+</div>
+<div class="tabs">
+  <% [['profile','Profile'],['documents','Documents (' + docs.length + ')'],['salary','Salary'],['onboarding','Onboarding'],['account','Login'],['leaves','Leaves'],['exit','Exit']].forEach(function (t) { %>
+    <a href="/employees/<%= emp.id %>?tab=<%= t[0] %>" class="<%= tab === t[0] ? 'active' : '' %>"><%= t[1] %></a>
+  <% }) %>
+</div>
+
+<% if (tab === 'profile') { %>
+<form method="post" action="/employees/<%= emp.id %>/details">
+  <%- csrfField %>
+  <fieldset class="card"><legend>Job</legend>
+    <div class="grid g3">
+      <div class="f"><label>Full name</label><input type="text" name="full_name" value="<%= emp.full_name %>" required></div>
+      <div class="f"><label>Department</label><select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= emp.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+      <div class="f"><label>Designation</label><input type="text" name="designation" value="<%= emp.designation || '' %>"></div>
+      <div class="f"><label>Reporting to</label><input type="text" name="reporting_to" value="<%= emp.reporting_to || '' %>"></div>
+      <div class="f"><label>Employment type</label><select name="employment_type"><% ['Full-time','Part-time','Contract','Internship'].forEach(function (t) { %><option <%= emp.employment_type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></div>
+      <div class="f"><label>Work location</label><input type="text" name="work_location" value="<%= emp.work_location || '' %>"></div>
+      <div class="f"><label>Date of joining</label><input type="date" name="date_of_joining" value="<%= emp.date_of_joining || '' %>"></div>
+      <div class="f"><label>Official email</label><input type="email" name="email" value="<%= emp.email || '' %>"></div>
+      <div class="f"><label>Personal email</label><input type="email" name="personal_email" value="<%= emp.personal_email || '' %>"></div>
+    </div>
+  </fieldset>
+  <fieldset class="card"><legend>Personal</legend>
+    <div class="grid g3">
+      <div class="f"><label>Phone</label><input type="tel" name="phone" value="<%= emp.phone || '' %>"></div>
+      <div class="f"><label>Date of birth</label><input type="date" name="dob" value="<%= emp.dob || '' %>"></div>
+      <div class="f"><label>Gender</label><select name="gender"><% ['', 'Male', 'Female', 'Other'].forEach(function (g) { %><option <%= emp.gender === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
+      <div class="f"><label>Marital status</label><select name="marital_status"><% ['', 'Single', 'Married', 'Other'].forEach(function (g) { %><option <%= emp.marital_status === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
+      <div class="f"><label>Father's / spouse name</label><input type="text" name="father_name" value="<%= emp.father_name || '' %>"></div>
+      <div class="f"><label>Blood group</label><input type="text" name="blood_group" value="<%= emp.blood_group || '' %>"></div>
+      <div class="f"><label>Nationality</label><input type="text" name="nationality" value="<%= emp.nationality || '' %>"></div>
+      <div class="f"><label>Emergency contact name</label><input type="text" name="emergency_name" value="<%= emp.emergency_name || '' %>"></div>
+      <div class="f"><label>Relation</label><input type="text" name="emergency_relation" value="<%= emp.emergency_relation || '' %>"></div>
+      <div class="f"><label>Emergency phone</label><input type="tel" name="emergency_phone" value="<%= emp.emergency_phone || '' %>"></div>
+    </div>
+    <div class="grid g2">
+      <div class="f"><label>Current address</label><textarea name="current_address" rows="2"><%= emp.current_address || '' %></textarea></div>
+      <div class="f"><label>Permanent address</label><textarea name="permanent_address" rows="2"><%= emp.permanent_address || '' %></textarea></div>
+    </div>
+  </fieldset>
+  <fieldset class="card"><legend>Statutory &amp; bank</legend>
+    <div class="grid g3">
+      <div class="f"><label>PAN</label><input type="text" name="pan" value="<%= emp.pan || '' %>"></div>
+      <div class="f"><label>Aadhaar</label><input type="text" name="aadhaar" value="<%= emp.aadhaar || '' %>"></div>
+      <div class="f"><label>UAN</label><input type="text" name="uan" value="<%= emp.uan || '' %>"></div>
+      <div class="f"><label>ESI number</label><input type="text" name="esi_no" value="<%= emp.esi_no || '' %>"></div>
+      <div class="f"><label>Bank name</label><input type="text" name="bank_name" value="<%= emp.bank_name || '' %>"></div>
+      <div class="f"><label>Account holder</label><input type="text" name="account_holder" value="<%= emp.account_holder || '' %>"></div>
+      <div class="f"><label>Account number</label><input type="text" name="bank_account" value="<%= emp.bank_account || '' %>"></div>
+      <div class="f"><label>IFSC</label><input type="text" name="bank_ifsc" value="<%= emp.bank_ifsc || '' %>"></div>
+    </div>
+    <div class="grid g2">
+      <div class="f"><label>Qualifications</label><textarea name="qualification" rows="2"><%= emp.qualification || '' %></textarea></div>
+      <div class="f"><label>Previous employment</label><textarea name="prev_employment" rows="2"><%= emp.prev_employment || '' %></textarea></div>
+    </div>
+  </fieldset>
+  <button class="btn">Save details</button>
+</form>
+<% } %>
+
+<% if (tab === 'documents') { %>
+<div class="card">
+  <form method="post" action="/employees/<%= emp.id %>/documents" enctype="multipart/form-data" class="inline-form mb">
+    <%- csrfField %>
+    <div class="f"><label>Document type</label><input type="text" name="doc_type" list="doctypes" required><datalist id="doctypes"><option>Passport size photo</option><option>PAN card</option><option>Aadhaar card</option><option>Highest education certificate</option><option>Previous experience / relieving letter</option><option>Last 3 months payslips</option><option>Cancelled cheque / passbook</option><option>Signed offer letter</option><option>Appointment letter</option><option>NDA</option><option>Other</option></datalist></div>
+    <div class="f"><label>File</label><input type="file" name="file" required></div>
+    <button class="btn">Upload</button>
+  </form>
+  <% if (!docs.length) { %><p class="muted">No documents uploaded.</p><% } else { %>
+  <table class="t"><tr><th>Type</th><th>File</th><th>Size</th><th>Uploaded by</th><th>Date</th><th></th></tr>
+    <% docs.forEach(function (d) { %><tr>
+      <td><b><%= d.doc_type %></b></td><td><a href="/files/<%= d.id %>" target="_blank"><%= d.original_name %></a></td>
+      <td><%= Math.round(d.size / 1024) %> KB</td><td><%= d.uploaded_by %></td><td><%= u.fdate(d.created_at) %></td>
+      <td class="right"><a href="/files/<%= d.id %>?download" class="btn btn-sm btn-light">Download</a>
+        <form method="post" action="/employees/<%= emp.id %>/documents/<%= d.id %>/delete" class="inline" data-confirm="Delete this document?"><%- csrfField %><button class="btn btn-sm btn-light">Delete</button></form></td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+<% } %>
+
+<% if (tab === 'salary') { const sl = salary || { pf_applicable: 1, esi_applicable: 1, pt_applicable: 1 }; %>
+<div class="grid g-side">
+  <form method="post" action="/employees/<%= emp.id %>/salary" class="card">
+    <%- csrfField %>
+    <h2>Salary structure (monthly)</h2>
+    <div class="grid g3">
+      <div class="f"><label>Annual CTC (₹)</label><input type="number" name="ctc_annual" min="0" value="<%= sl.ctc_annual || '' %>"></div>
+      <div class="f"><label>Effective from</label><input type="date" name="effective_from" value="<%= sl.effective_from || emp.date_of_joining || '' %>"></div>
+      <div class="f"><label>&nbsp;</label><button class="btn btn-light" name="action" value="split">↻ Auto-split from CTC</button></div>
+      <div class="f"><label>Basic</label><input type="number" step="0.01" name="basic" value="<%= sl.basic || 0 %>"></div>
+      <div class="f"><label>HRA</label><input type="number" step="0.01" name="hra" value="<%= sl.hra || 0 %>"></div>
+      <div class="f"><label>Conveyance</label><input type="number" step="0.01" name="conveyance" value="<%= sl.conveyance || 0 %>"></div>
+      <div class="f"><label>Medical</label><input type="number" step="0.01" name="medical" value="<%= sl.medical || 0 %>"></div>
+      <div class="f"><label>Special allowance</label><input type="number" step="0.01" name="special" value="<%= sl.special || 0 %>"></div>
+      <div class="f"><label>TDS per month</label><input type="number" step="0.01" name="tds_monthly" value="<%= sl.tds_monthly || 0 %>"></div>
+    </div>
+    <div class="form-actions mb">
+      <label class="check"><input type="checkbox" name="pf_applicable" value="1" <%= sl.pf_applicable ? 'checked' : '' %>> PF applicable</label>
+      <label class="check"><input type="checkbox" name="esi_applicable" value="1" <%= sl.esi_applicable ? 'checked' : '' %>> ESI applicable (if gross ≤ limit)</label>
+      <label class="check"><input type="checkbox" name="pt_applicable" value="1" <%= sl.pt_applicable ? 'checked' : '' %>> Professional tax</label>
+    </div>
+    <button class="btn" name="action" value="save">Save salary</button>
+  </form>
+  <div class="card">
+    <h2>Monthly preview</h2>
+    <% if (!slipPreview) { %><p class="muted">Save a salary structure to see the preview.</p><% } else { const p = slipPreview; %>
+    <table class="t">
+      <tr><td>Gross</td><td class="num"><b><%= u.money(p.gross) %></b></td></tr>
+      <tr><td>PF (employee)</td><td class="num">- <%= u.money(p.pf_employee) %></td></tr>
+      <tr><td>ESI (employee)</td><td class="num">- <%= u.money(p.esi_employee) %></td></tr>
+      <tr><td>Professional tax</td><td class="num">- <%= u.money(p.professional_tax) %></td></tr>
+      <tr><td>TDS</td><td class="num">- <%= u.money(p.tds) %></td></tr>
+      <tr><td><b>Net take-home</b></td><td class="num"><b><%= u.money(p.net_pay) %></b></td></tr>
+      <tr><td class="muted">Employer PF / ESI</td><td class="num muted"><%= u.money(p.pf_employer) %> / <%= u.money(p.esi_employer) %></td></tr>
+    </table><% } %>
+  </div>
+</div>
+<% } %>
+
+<% if (tab === 'onboarding') { %>
+<div class="grid g-side">
+  <div class="card">
+    <h2>Onboarding status</h2>
+    <% if (emp.status === 'onboarding') { %>
+      <% if (emp.onboarding_status === 'pending') { %>
+        <div class="alert alert-warning">Waiting for the joiner to submit the onboarding form.</div>
+        <% if (onboardingLink) { %><p class="small">Form link: <input type="text" readonly value="<%= onboardingLink %>" onclick="this.select()"></p><% } %>
+        <form method="post" action="/employees/<%= emp.id %>/send-onboarding" class="inline"><%- csrfField %><button class="btn btn-light">✉ (Re)send onboarding form link</button></form>
+      <% } else if (emp.onboarding_status === 'submitted') { %>
+        <div class="alert alert-info">Form submitted on <%= u.fdatetime(emp.onboarding_submitted_at) %>. Verify details (Profile tab) and documents, then activate.</div>
+        <form method="post" action="/employees/<%= emp.id %>/reopen" class="inline-form"><%- csrfField %>
+          <label class="check"><input type="checkbox" name="resend" value="1" checked> email link</label>
+          <button class="btn btn-light">Send back for correction</button></form>
+      <% } %>
+      <hr>
+      <form method="post" action="/employees/<%= emp.id %>/activate" data-confirm="Activate this employee? A login will be created and a welcome email with credentials will be sent.">
+        <%- csrfField %>
+        <p class="small muted">Activation creates the HRMS login (official email, or personal email if not set) and emails the credentials.</p>
+        <button class="btn btn-green">✔ Verify &amp; activate employee</button>
+      </form>
+    <% } else { %>
+      <div class="alert alert-success">Onboarding <%= emp.onboarding_status === 'verified' ? 'completed' : emp.onboarding_status %>. Employee is <b><%= emp.status %></b>.</div>
+      <form method="post" action="/employees/<%= emp.id %>/send-onboarding" data-confirm="Move this employee back to onboarding and email the form link?"><%- csrfField %><button class="btn btn-light">Re-send onboarding form</button></form>
+    <% } %>
+    <h3 class="mt">Documents received</h3>
+    <% if (!docs.length) { %><p class="muted">None yet.</p><% } %>
+    <ul><% docs.forEach(function (d) { %><li><a href="/files/<%= d.id %>" target="_blank"><%= d.doc_type %></a> <span class="small muted">(<%= d.uploaded_by %>)</span></li><% }) %></ul>
+  </div>
+  <form method="post" action="/employees/<%= emp.id %>/checklist" class="card">
+    <%- csrfField %>
+    <h2>Joining checklist</h2>
+    <% CHECKLIST.forEach(function (c, i) { %><label class="check mb"><input type="checkbox" name="c<%= i %>" value="1" <%= checklist[c] ? 'checked' : '' %>> <%= c %></label><% }) %>
+    <button class="btn btn-light">Save checklist</button>
+  </form>
+</div>
+<% } %>
+
+<% if (tab === 'account') { %>
+<div class="card" style="max-width:640px">
+  <h2>HRMS login</h2>
+  <% if (account) { %>
+    <dl class="kv"><dt>Login email</dt><dd><%= account.email %></dd><dt>Role</dt><dd><%= account.role %></dd><dt>Status</dt><dd><%- u.badge(account.active ? 'active' : 'inactive') %></dd><dt>Last login</dt><dd><%= u.fdatetime(account.last_login) || 'Never' %></dd></dl>
+    <div class="form-actions mt">
+      <form method="post" action="/employees/<%= emp.id %>/account" class="inline" data-confirm="Reset password and email a new temporary password?"><%- csrfField %><button class="btn btn-light" name="action" value="reset">Reset password</button></form>
+      <form method="post" action="/employees/<%= emp.id %>/account" class="inline"><%- csrfField %><button class="btn btn-light" name="action" value="toggle"><%= account.active ? 'Disable login' : 'Enable login' %></button></form>
+      <form method="post" action="/employees/<%= emp.id %>/account" class="inline-form"><%- csrfField %>
+        <div class="f"><select name="role"><% ['employee','hr','admin'].forEach(function (r) { %><option <%= account.role === r ? 'selected' : '' %>><%= r %></option><% }) %></select></div>
+        <button class="btn btn-light" name="action" value="role">Change role</button></form>
+    </div>
+  <% } else { %>
+    <p class="muted">No login yet. It is created automatically when onboarding is activated, or create it now:</p>
+    <form method="post" action="/employees/<%= emp.id %>/account">
+      <%- csrfField %>
+      <div class="grid g2">
+        <div class="f"><label>Login email</label><input type="email" name="email" value="<%= emp.email || emp.personal_email || '' %>"></div>
+        <div class="f"><label>Role</label><select name="role"><option>employee</option><option>hr</option><% if (user.role === 'admin') { %><option>admin</option><% } %></select></div>
+      </div>
+      <button class="btn" name="action" value="create">Create login &amp; email password</button>
+    </form>
+  <% } %>
+</div>
+<% } %>
+
+<% if (tab === 'leaves') { %>
+<div class="grid g2">
+  <div class="card">
+    <h2>Leave balance (<%= new Date().getFullYear() %>)</h2>
+    <table class="t"><tr><th>Type</th><th class="num">Quota</th><th class="num">Used</th><th class="num">Pending</th><th class="num">Balance</th></tr>
+      <% balances.forEach(function (b) { %><tr><td><%= b.name %></td><td class="num"><%= b.annual_quota %></td><td class="num"><%= b.used %></td><td class="num"><%= b.pending %></td><td class="num"><b><%= b.is_paid ? b.balance : '-' %></b></td></tr><% }) %>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Leave history</h2>
+    <% if (!leaves.length) { %><p class="muted">No leave requests.</p><% } else { %>
+    <table class="t"><tr><th>Type</th><th>Dates</th><th class="num">Days</th><th>Status</th></tr>
+      <% leaves.forEach(function (l) { %><tr><td><%= l.type_name %></td><td><%= u.fdate(l.from_date) %> – <%= u.fdate(l.to_date) %></td><td class="num"><%= l.days %></td><td><%- u.badge(l.status) %></td></tr><% }) %>
+    </table><% } %>
+  </div>
+</div>
+<% } %>
+
+<% if (tab === 'exit') { %>
+<div class="card" style="max-width:640px">
+  <% if (emp.status === 'exited') { %>
+    <div class="alert alert-warning">Exited on <b><%= u.fdate(emp.exit_date) %></b>. <%= emp.exit_reason || '' %></div>
+    <form method="post" action="/employees/<%= emp.id %>/reactivate" data-confirm="Re-activate this employee?"><%- csrfField %><button class="btn btn-light">Re-activate employee</button></form>
+  <% } else { %>
+    <h2>Mark employee exit</h2>
+    <form method="post" action="/employees/<%= emp.id %>/exit" data-confirm="Mark this employee as exited?">
+      <%- csrfField %>
+      <div class="f"><label>Last working day</label><input type="date" name="exit_date" required></div>
+      <div class="f"><label>Reason / notes</label><textarea name="exit_reason" rows="3"></textarea></div>
+      <label class="check mb"><input type="checkbox" name="disable_login" value="1" checked> Disable HRMS login</label>
+      <button class="btn btn-red">Mark as exited</button>
+    </form>
+    <p class="hint">The final month's payroll will be pro-rated up to the last working day.</p>
+  <% } %>
+</div>
+<% } %>
+<%- include('../partials/footer') %>

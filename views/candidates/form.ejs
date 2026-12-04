@@ -1,0 +1,8 @@
+<%- include('../partials/header') %>
+<form method="post" action="/candidates/new" enctype="multipart/form-data" class="card" style="max-width:900px">
+  <%- csrfField %>
+  <%- include('_fields', { c: c, jobs: jobs }) %>
+  <div class="f"><label>Notes</label><textarea name="notes" rows="3"></textarea></div>
+  <div class="form-actions"><button class="btn">Add candidate</button><a href="/candidates" class="btn btn-light">Cancel</a></div>
+</form>
+<%- include('../partials/footer') %>

@@ -1,0 +1,293 @@
+'use strict';
+const router = require('express').Router();
+const bcrypt = require('bcryptjs');
+const db = require('../db');
+const U = require('../util');
+const mailer = require('../mailer');
+const svc = require('../services');
+const { ah, flash, upload, fileOf, saveFile } = require('../middleware');
+
+const CHECKLIST = [
+  'Offer letter accepted',
+  'Onboarding form & documents verified',
+  'Background / reference check',
+  'Official email ID created',
+  'Laptop / assets issued',
+  'ID card & access card issued',
+  'Bank & PF/ESI details updated',
+  'Salary structure set in payroll',
+  'Induction / orientation completed',
+];
+
+/* ================= ONBOARDING ================= */
+
+router.get('/onboarding', ah(async (req, res) => {
+  const rows = await db.q(
+    `SELECT e.*, d.name dept, (SELECT COUNT(*) FROM files f WHERE f.owner_type = 'employee' AND f.owner_id = e.id) docs
+     FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.status = 'onboarding' ORDER BY e.onboarding_status = 'submitted' DESC, e.date_of_joining`
+  );
+  const recent = await db.q(`SELECT e.*, d.name dept FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.status = 'active' AND e.onboarding_status = 'verified' ORDER BY e.updated_at DESC LIMIT 10`);
+  res.render('onboarding/list', { title: 'Onboarding', rows, recent });
+}));
+
+/* ================= EMPLOYEES ================= */
+
+router.get('/employees', ah(async (req, res) => {
+  const where = [];
+  const params = [];
+  const status = req.query.status || 'active';
+  if (status !== 'all') { where.push('e.status = ?'); params.push(status); }
+  if (req.query.dept) { where.push('e.department_id = ?'); params.push(req.query.dept); }
+  if (req.query.q) {
+    const like = `%${String(req.query.q).slice(0, 100)}%`;
+    where.push('(e.full_name LIKE ? OR e.emp_code LIKE ? OR e.email LIKE ? OR e.phone LIKE ?)');
+    params.push(like, like, like, like);
+  }
+  const employees = await db.q(
+    `SELECT e.*, d.name dept, s.ctc_annual FROM employees e LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN salary_structures s ON s.employee_id = e.id
+     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY e.emp_code LIMIT 1000`, params
+  );
+  const departments = await db.q('SELECT * FROM departments ORDER BY name');
+  res.render('employees/list', { title: 'Employees', employees, departments, status });
+}));
+
+router.get('/employees/new', ah(async (req, res) => {
+  const departments = await db.q('SELECT * FROM departments ORDER BY name');
+  res.render('employees/new', { title: 'Add Employee', departments, nextCode: await svc.previewEmpCode() });
+}));
+
+router.post('/employees/new', ah(async (req, res) => {
+  const b = req.body;
+  const data = {
+    full_name: U.str(b.full_name, 150), email: U.str(b.email, 190).toLowerCase() || null, personal_email: U.str(b.personal_email, 190).toLowerCase() || null,
+    phone: U.str(b.phone, 30), department_id: U.intOrNull(b.department_id), designation: U.str(b.designation, 150), reporting_to: U.str(b.reporting_to, 150),
+    employment_type: U.str(b.employment_type, 40) || 'Full-time', work_location: U.str(b.work_location, 150), date_of_joining: U.dateOrNull(b.date_of_joining),
+  };
+  if (!data.full_name || (!U.isEmail(data.email) && !U.isEmail(data.personal_email))) {
+    flash(req, 'error', 'Name and at least one valid email are required.');
+    return res.redirect('/employees/new');
+  }
+  const onboarding = b.mode === 'onboarding';
+  const { id, emp_code } = await svc.createEmployee({
+    ...data, status: onboarding ? 'onboarding' : 'active', onboarding_status: onboarding ? 'pending' : 'verified', onboarding_token: onboarding ? U.token(24) : null,
+  });
+  const ctc = U.numOrNull(b.ctc_annual);
+  if (ctc) {
+    const sp = await svc.salarySplit(ctc);
+    await db.insert('salary_structures', { employee_id: id, ctc_annual: ctc, basic: sp.basic, hra: sp.hra, conveyance: sp.conveyance, medical: sp.medical, special: sp.special, effective_from: data.date_of_joining, updated_at: U.nowSql() });
+  }
+  let msg = `Employee created with ID ${emp_code}.`;
+  if (onboarding) {
+    const r = await svc.sendOnboardingLink(await db.row('SELECT * FROM employees WHERE id = ?', [id]), req);
+    msg += r.ok ? ' Onboarding form link emailed.' : ` Onboarding email failed (${r.error}).`;
+  }
+  flash(req, 'success', msg);
+  res.redirect(`/employees/${id}`);
+}));
+
+async function loadEmp(id) {
+  return db.row('SELECT e.*, d.name dept FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = ?', [id]);
+}
+
+router.get('/employees/:id', ah(async (req, res) => {
+  const emp = await loadEmp(req.params.id);
+  if (!emp) return res.redirect('/employees');
+  const tab = ['profile', 'documents', 'salary', 'onboarding', 'account', 'leaves', 'exit'].includes(req.query.tab) ? req.query.tab : 'profile';
+  const departments = await db.q('SELECT * FROM departments ORDER BY name');
+  const docs = await db.q("SELECT id, doc_type, original_name, size, uploaded_by, created_at, mime FROM files WHERE owner_type = 'employee' AND owner_id = ? ORDER BY created_at DESC", [emp.id]);
+  const salary = await db.row('SELECT * FROM salary_structures WHERE employee_id = ?', [emp.id]);
+  const account = await db.row('SELECT id, email, role, active, last_login FROM users WHERE employee_id = ?', [emp.id]);
+  const balances = await svc.leaveBalances(emp.id, new Date().getFullYear());
+  const leaves = await db.q('SELECT r.*, t.name type_name FROM leave_requests r JOIN leave_types t ON t.id = r.leave_type_id WHERE r.employee_id = ? ORDER BY r.from_date DESC LIMIT 50', [emp.id]);
+  let checklist = {};
+  try { checklist = JSON.parse(emp.onboarding_checklist || '{}'); } catch (e) { checklist = {}; }
+  const photo = docs.find((d) => d.doc_type === 'Passport size photo' || d.doc_type === 'Photo');
+  const slipPreview = salary ? await svc.computeSlip(salary, U.ymd().slice(0, 7)) : null;
+  res.render('employees/view', {
+    title: `${emp.full_name} (${emp.emp_code})`, emp, tab, departments, docs, salary, account, balances, leaves, checklist, CHECKLIST, photo, slipPreview,
+    onboardingLink: emp.onboarding_token ? `${svc.baseUrl(req)}/onboard/${emp.onboarding_token}` : null,
+  });
+}));
+
+router.post('/employees/:id/details', ah(async (req, res) => {
+  const emp = await loadEmp(req.params.id);
+  if (!emp) return res.redirect('/employees');
+  const b = req.body;
+  const fields = ['full_name', 'phone', 'gender', 'marital_status', 'father_name', 'blood_group', 'nationality', 'current_address', 'permanent_address', 'emergency_name',
+    'emergency_relation', 'emergency_phone', 'pan', 'aadhaar', 'uan', 'esi_no', 'bank_name', 'account_holder', 'bank_account', 'bank_ifsc', 'qualification', 'prev_employment',
+    'designation', 'reporting_to', 'employment_type', 'work_location'];
+  const data = {};
+  for (const f of fields) data[f] = U.str(b[f], 2000) || null;
+  data.full_name = data.full_name || emp.full_name;
+  data.email = U.str(b.email, 190).toLowerCase() || null;
+  data.personal_email = U.str(b.personal_email, 190).toLowerCase() || null;
+  data.dob = U.dateOrNull(b.dob);
+  data.date_of_joining = U.dateOrNull(b.date_of_joining);
+  data.department_id = U.intOrNull(b.department_id);
+  if (data.pan) data.pan = data.pan.toUpperCase();
+  if (data.bank_ifsc) data.bank_ifsc = data.bank_ifsc.toUpperCase();
+  data.updated_at = U.nowSql();
+  await db.update('employees', data, emp.id);
+  const acct = await db.row('SELECT id FROM users WHERE employee_id = ?', [emp.id]);
+  if (acct) await db.update('users', { name: data.full_name }, acct.id);
+  flash(req, 'success', 'Employee details saved.');
+  res.redirect(`/employees/${emp.id}`);
+}));
+
+router.post('/employees/:id/documents', upload, ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const f = fileOf(req, 'file');
+  if (req.uploadError) flash(req, 'error', req.uploadError);
+  else if (!f) flash(req, 'error', 'Choose a file to upload.');
+  else {
+    await saveFile(f, 'employee', id, U.str(req.body.doc_type, 80) || 'Other', 'hr');
+    flash(req, 'success', 'Document uploaded.');
+  }
+  res.redirect(`/employees/${id}?tab=documents`);
+}));
+
+router.post('/employees/:id/documents/:fid/delete', ah(async (req, res) => {
+  await db.q("DELETE FROM files WHERE id = ? AND owner_type = 'employee' AND owner_id = ?", [req.params.fid, req.params.id]);
+  flash(req, 'success', 'Document deleted.');
+  res.redirect(`/employees/${req.params.id}?tab=documents`);
+}));
+
+router.post('/employees/:id/salary', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const b = req.body;
+  const ctc = U.numOrNull(b.ctc_annual) || 0;
+  let comp;
+  if (b.action === 'split') comp = await svc.salarySplit(ctc);
+  else comp = { basic: U.numOrNull(b.basic) || 0, hra: U.numOrNull(b.hra) || 0, conveyance: U.numOrNull(b.conveyance) || 0, medical: U.numOrNull(b.medical) || 0, special: U.numOrNull(b.special) || 0 };
+  const row = {
+    ctc_annual: ctc, basic: comp.basic, hra: comp.hra, conveyance: comp.conveyance, medical: comp.medical, special: comp.special,
+    pf_applicable: b.pf_applicable ? 1 : 0, esi_applicable: b.esi_applicable ? 1 : 0, pt_applicable: b.pt_applicable ? 1 : 0,
+    tds_monthly: U.numOrNull(b.tds_monthly) || 0, effective_from: U.dateOrNull(b.effective_from), updated_at: U.nowSql(),
+  };
+  await db.q(
+    `INSERT INTO salary_structures (employee_id, ${Object.keys(row).join(',')}) VALUES (?, ${Object.keys(row).map(() => '?').join(',')})
+     ON DUPLICATE KEY UPDATE ${Object.keys(row).map((k) => `${k} = VALUES(${k})`).join(', ')}`,
+    [id, ...Object.values(row)]
+  );
+  const monthlySum = comp.basic + comp.hra + comp.conveyance + comp.medical + comp.special;
+  const diff = U.round2(ctc / 12 - monthlySum);
+  flash(req, Math.abs(diff) > 1 ? 'warning' : 'success', Math.abs(diff) > 1 ? `Salary saved. Note: monthly components differ from CTC/12 by ${U.money(diff)}.` : 'Salary structure saved.');
+  res.redirect(`/employees/${id}?tab=salary`);
+}));
+
+router.post('/employees/:id/checklist', ah(async (req, res) => {
+  const items = {};
+  CHECKLIST.forEach((c, i) => { if (req.body[`c${i}`]) items[c] = true; });
+  await db.update('employees', { onboarding_checklist: JSON.stringify(items) }, Number(req.params.id));
+  flash(req, 'success', 'Checklist updated.');
+  res.redirect(`/employees/${req.params.id}?tab=onboarding`);
+}));
+
+router.post('/employees/:id/activate', ah(async (req, res) => {
+  try {
+    const r = await svc.activateEmployee(Number(req.params.id), req);
+    flash(req, 'success', r.tempPass ? `Employee activated. Login ${r.loginEmail} created and welcome email sent (temporary password: ${r.tempPass}).` : 'Employee activated.');
+  } catch (e) {
+    flash(req, 'error', e.message);
+  }
+  res.redirect(`/employees/${req.params.id}?tab=onboarding`);
+}));
+
+router.post('/employees/:id/reopen', ah(async (req, res) => {
+  await db.q("UPDATE employees SET onboarding_status = 'pending' WHERE id = ? AND status = 'onboarding'", [req.params.id]);
+  if (req.body.resend) {
+    const r = await svc.sendOnboardingLink(await loadEmp(req.params.id), req);
+    flash(req, r.ok ? 'success' : 'error', r.ok ? 'Form re-opened and link emailed to the joiner.' : `Form re-opened; email failed: ${r.error}`);
+  } else flash(req, 'success', 'Onboarding form re-opened for the joiner to edit.');
+  res.redirect(`/employees/${req.params.id}?tab=onboarding`);
+}));
+
+router.post('/employees/:id/send-onboarding', ah(async (req, res) => {
+  const emp = await loadEmp(req.params.id);
+  if (emp && emp.status !== 'onboarding') await db.update('employees', { status: 'onboarding', onboarding_status: 'pending' }, emp.id);
+  const r = await svc.sendOnboardingLink(await loadEmp(req.params.id), req);
+  flash(req, r.ok ? 'success' : 'error', r.ok ? 'Onboarding form link emailed.' : `Email failed: ${r.error}`);
+  res.redirect(`/employees/${req.params.id}?tab=onboarding`);
+}));
+
+router.post('/employees/:id/account', ah(async (req, res) => {
+  const emp = await loadEmp(req.params.id);
+  if (!emp) return res.redirect('/employees');
+  const acct = await db.row('SELECT * FROM users WHERE employee_id = ?', [emp.id]);
+  const action = req.body.action;
+  const role = ['employee', 'hr', 'admin'].includes(req.body.role) ? req.body.role : 'employee';
+  if (role === 'admin' && req.session.user.role !== 'admin') { flash(req, 'error', 'Only admin can grant admin role.'); return res.redirect(`/employees/${emp.id}?tab=account`); }
+  if (action === 'create' && !acct) {
+    const email = (U.str(req.body.email, 190) || emp.email || emp.personal_email || '').toLowerCase();
+    if (!U.isEmail(email)) { flash(req, 'error', 'A valid email is required.'); return res.redirect(`/employees/${emp.id}?tab=account`); }
+    if (await db.row('SELECT id FROM users WHERE email = ?', [email])) { flash(req, 'error', 'This email already has a login.'); return res.redirect(`/employees/${emp.id}?tab=account`); }
+    const pass = U.tempPassword();
+    await db.insert('users', { name: emp.full_name, email, password_hash: bcrypt.hashSync(pass, 10), role, employee_id: emp.id, active: 1, must_change_password: 1 });
+    mailer.queueTemplate('welcome', [...new Set([email, emp.personal_email].filter(U.isEmail))], {
+      candidate_name: emp.full_name, emp_code: emp.emp_code, login_email: email, temp_password: pass, login_url: `${svc.baseUrl(req)}/login`,
+    });
+    flash(req, 'success', `Login created for ${email}. Temporary password: ${pass} (also emailed).`);
+  } else if (acct && action === 'reset') {
+    const pass = U.tempPassword();
+    await db.update('users', { password_hash: bcrypt.hashSync(pass, 10), must_change_password: 1 }, acct.id);
+    mailer.queueTemplate('welcome', [...new Set([acct.email, emp.personal_email].filter(U.isEmail))], {
+      candidate_name: emp.full_name, emp_code: emp.emp_code, login_email: acct.email, temp_password: pass, login_url: `${svc.baseUrl(req)}/login`,
+    });
+    flash(req, 'success', `Password reset. Temporary password: ${pass} (also emailed).`);
+  } else if (acct && action === 'toggle') {
+    await db.update('users', { active: acct.active ? 0 : 1 }, acct.id);
+    flash(req, 'success', acct.active ? 'Login disabled.' : 'Login enabled.');
+  } else if (acct && action === 'role') {
+    await db.update('users', { role }, acct.id);
+    flash(req, 'success', `Role changed to ${role}.`);
+  }
+  res.redirect(`/employees/${emp.id}?tab=account`);
+}));
+
+router.post('/employees/:id/exit', ah(async (req, res) => {
+  const d = U.dateOrNull(req.body.exit_date);
+  if (!d) { flash(req, 'error', 'Exit date is required.'); return res.redirect(`/employees/${req.params.id}?tab=exit`); }
+  await db.update('employees', { status: 'exited', exit_date: d, exit_reason: U.str(req.body.exit_reason, 2000), updated_at: U.nowSql() }, Number(req.params.id));
+  if (req.body.disable_login) await db.q('UPDATE users SET active = 0 WHERE employee_id = ?', [req.params.id]);
+  flash(req, 'success', 'Employee marked as exited.');
+  res.redirect(`/employees/${req.params.id}?tab=exit`);
+}));
+
+router.post('/employees/:id/reactivate', ah(async (req, res) => {
+  await db.update('employees', { status: 'active', exit_date: null, exit_reason: null, updated_at: U.nowSql() }, Number(req.params.id));
+  await db.q('UPDATE users SET active = 1 WHERE employee_id = ?', [req.params.id]);
+  flash(req, 'success', 'Employee re-activated.');
+  res.redirect(`/employees/${req.params.id}`);
+}));
+
+/* ================= DEPARTMENTS ================= */
+
+router.get('/departments', ah(async (req, res) => {
+  const departments = await db.q(
+    `SELECT d.*, (SELECT COUNT(*) FROM employees e WHERE e.department_id = d.id AND e.status = 'active') emps,
+       (SELECT COUNT(*) FROM jobs j WHERE j.department_id = d.id AND j.status = 'open') jobs
+     FROM departments d ORDER BY d.name`
+  );
+  res.render('departments', { title: 'Departments', departments });
+}));
+
+router.post('/departments', ah(async (req, res) => {
+  const name = U.str(req.body.name, 120);
+  const id = U.intOrNull(req.body.id);
+  if (req.body.action === 'delete' && id) {
+    const used = (await db.val('SELECT COUNT(*) FROM employees WHERE department_id = ?', [id])) + (await db.val('SELECT COUNT(*) FROM jobs WHERE department_id = ?', [id]));
+    if (used) flash(req, 'error', 'Department is in use by employees or jobs.');
+    else { await db.q('DELETE FROM departments WHERE id = ?', [id]); flash(req, 'success', 'Department deleted.'); }
+  } else if (name) {
+    try {
+      if (id) await db.update('departments', { name }, id);
+      else await db.insert('departments', { name });
+      flash(req, 'success', 'Department saved.');
+    } catch (e) {
+      flash(req, 'error', 'A department with this name already exists.');
+    }
+  }
+  res.redirect('/departments');
+}));
+
+module.exports = router;

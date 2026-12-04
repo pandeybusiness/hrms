@@ -1,0 +1,12 @@
+<%- include('../partials/header') %>
+<div class="toolbar">
+  <form method="get" class="inline-form"><div class="f"><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></div></form>
+  <% Object.keys(summary).forEach(function (k) { %><%- u.badge(k, k.replace('_', ' ') + ': ' + summary[k]) %><% }) %>
+</div>
+<div class="card table-wrap">
+  <% if (!rows.length) { %><div class="empty">No attendance records for <%= u.monthLabel(month) %>.</div><% } else { %>
+  <table class="t"><tr><th>Date</th><th>Status</th><th>Check in</th><th>Check out</th><th>Note</th></tr>
+    <% rows.forEach(function (r) { %><tr><td><%= u.fdate(r.att_date) %></td><td><%- u.badge(r.status) %></td><td><%= r.check_in ? r.check_in.slice(0, 5) : '-' %></td><td><%= r.check_out ? r.check_out.slice(0, 5) : '-' %></td><td><%= r.note || '' %></td></tr><% }) %>
+  </table><% } %>
+</div>
+<%- include('../partials/footer') %>

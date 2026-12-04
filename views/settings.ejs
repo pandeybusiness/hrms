@@ -1,0 +1,134 @@
+<%- include('partials/header') %>
+<div class="tabs">
+  <% [['general','Company'],['employee_id','Employee ID'],['email','Email (SMTP)'],['payroll','Payroll'],['offer','Offer Letter Template'],['templates','Email Templates']].forEach(function (t) { %>
+    <a href="/settings?tab=<%= t[0] %>" class="<%= tab === t[0] ? 'active' : '' %>"><%= t[1] %></a>
+  <% }) %>
+</div>
+
+<% if (tab === 'general') { const offs = String(s.weekly_off || '').split(','); %>
+<form method="post" action="/settings" class="card" style="max-width:860px">
+  <%- csrfField %><input type="hidden" name="tab" value="general">
+  <div class="grid g2">
+    <div class="f"><label>Company name</label><input type="text" name="company_name" value="<%= s.company_name %>"></div>
+    <div class="f"><label>Website</label><input type="text" name="company_website" value="<%= s.company_website %>"></div>
+    <div class="f"><label>Phone</label><input type="text" name="company_phone" value="<%= s.company_phone %>"></div>
+    <div class="f"><label>Logo URL</label><input type="text" name="company_logo_url" value="<%= s.company_logo_url %>" placeholder="https://custin.in/logo.png"></div>
+    <div class="f"><label>HR signatory name (used in letters &amp; emails)</label><input type="text" name="hr_name" value="<%= s.hr_name %>"></div>
+    <div class="f"><label>HR notification email</label><input type="email" name="hr_email" value="<%= s.hr_email %>"><div class="hint">New applications, offer responses and onboarding submissions are sent here. Also used as Reply-To.</div></div>
+    <div class="f"><label>Default offer validity (days)</label><input type="number" name="offer_validity_days" value="<%= s.offer_validity_days %>" min="1"></div>
+  </div>
+  <div class="f"><label>Company address</label><textarea name="company_address" rows="2"><%= s.company_address %></textarea></div>
+  <div class="f"><label>Weekly off days</label>
+    <div class="form-actions"><% ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(function (d, i) { %><label class="check"><input type="checkbox" name="weekly_off" value="<%= i %>" <%= offs.includes(String(i)) ? 'checked' : '' %>> <%= d %></label><% }) %></div></div>
+  <button class="btn">Save</button>
+</form>
+<% } %>
+
+<% if (tab === 'employee_id') { %>
+<form method="post" action="/settings" class="card" style="max-width:700px">
+  <%- csrfField %><input type="hidden" name="tab" value="employee_id">
+  <p>Employee IDs are generated automatically when an offer is accepted or an employee is added.</p>
+  <div class="grid g3">
+    <div class="f"><label>Prefix</label><input type="text" name="emp_prefix" value="<%= s.emp_prefix %>"><div class="hint">Tokens: {YYYY} {YY} {MM}. e.g. CUS or CUS{YY}-</div></div>
+    <div class="f"><label>Number digits</label><input type="number" name="emp_padding" value="<%= s.emp_padding %>" min="1" max="8"></div>
+    <div class="f"><label>Next number</label><input type="number" name="emp_next_seq" value="<%= s.emp_next_seq %>" min="1"></div>
+  </div>
+  <div class="alert alert-info">Next employee ID will be: <b><%= previewCode %></b></div>
+  <button class="btn">Save</button>
+</form>
+<% } %>
+
+<% if (tab === 'email') { const prov = MAIL_PROVIDERS[s.smtp_provider] || MAIL_PROVIDERS.custom; %>
+<div class="grid g-side">
+  <form method="post" action="/settings" class="card">
+    <%- csrfField %><input type="hidden" name="tab" value="email">
+    <h2>Email sending (SMTP)</h2>
+    <div class="f"><label>Email provider</label>
+      <select name="smtp_provider" id="smtp_provider">
+        <% Object.keys(MAIL_PROVIDERS).forEach(function (k) { %><option value="<%= k %>" <%= s.smtp_provider === k ? 'selected' : '' %>><%= MAIL_PROVIDERS[k].label %></option><% }) %>
+      </select>
+      <div class="alert alert-info mt" id="provider_help" style="margin-bottom:0"><%= prov.help %></div>
+    </div>
+    <div class="grid g3">
+      <div class="f"><label>SMTP host</label><input type="text" name="smtp_host" id="smtp_host" value="<%= s.smtp_host %>"></div>
+      <div class="f"><label>Port</label><input type="number" name="smtp_port" id="smtp_port" value="<%= s.smtp_port %>"></div>
+      <div class="f"><label>Security</label><select name="smtp_secure" id="smtp_secure"><option value="ssl" <%= s.smtp_secure === 'ssl' ? 'selected' : '' %>>SSL (465)</option><option value="tls" <%= s.smtp_secure === 'tls' ? 'selected' : '' %>>STARTTLS (587)</option><option value="none" <%= s.smtp_secure === 'none' ? 'selected' : '' %>>None</option></select></div>
+    </div>
+    <div class="grid g2">
+      <div class="f"><label>Username (full email address)</label><input type="text" name="smtp_user" value="<%= s.smtp_user %>" autocomplete="off" placeholder="hr@custin.in"></div>
+      <div class="f"><label>Password / App password</label><input type="password" name="smtp_pass" value="" autocomplete="new-password" placeholder="<%= s.smtp_pass ? '•••••••• (saved – leave blank to keep)' : '' %>"></div>
+      <div class="f"><label>From email</label><input type="email" name="mail_from_email" value="<%= s.mail_from_email %>" placeholder="Same as username"></div>
+      <div class="f"><label>From name</label><input type="text" name="mail_from_name" value="<%= s.mail_from_name %>"></div>
+    </div>
+    <label class="check mb"><input type="checkbox" name="mail_enabled" value="1" <%= s.mail_enabled === '1' ? 'checked' : '' %>> Email sending enabled</label>
+    <button class="btn">Save email settings</button>
+  </form>
+  <div>
+    <form method="post" action="/settings/test-email" class="card">
+      <%- csrfField %>
+      <h2>Send test email</h2>
+      <div class="f"><input type="email" name="to" value="<%= user.email %>"></div>
+      <button class="btn btn-light">Send test</button>
+      <p class="hint">Save settings first. Check <a href="/email-log">Email Log</a> for errors.</p>
+    </form>
+    <div class="card small">
+      <h3>Quick setup</h3>
+      <p><b>Hostinger:</b> smtp.hostinger.com · 465 · SSL · full mailbox email + mailbox password.</p>
+      <p><b>Gmail / Workspace:</b> smtp.gmail.com · 465 · SSL · Gmail address + 16-char <i>App Password</i> (2-Step Verification must be ON). Gmail allows ~500 emails/day (Workspace ~2000).</p>
+      <p>Emails sent: application received, shortlisted, interview schedule (candidate + interviewer), selected/rejected, offer letter, onboarding form, welcome login, leave status, payslips, and HR alerts.</p>
+    </div>
+  </div>
+</div>
+<script>window.MAIL_PROVIDERS = <%- JSON.stringify(MAIL_PROVIDERS) %>;</script>
+<% } %>
+
+<% if (tab === 'payroll') { %>
+<form method="post" action="/settings" class="card" style="max-width:860px">
+  <%- csrfField %><input type="hidden" name="tab" value="payroll">
+  <h2>Salary split from CTC</h2>
+  <div class="grid g4">
+    <div class="f"><label>Basic % of monthly CTC</label><input type="number" step="0.01" name="salary_basic_pct" value="<%= s.salary_basic_pct %>"></div>
+    <div class="f"><label>HRA % of Basic</label><input type="number" step="0.01" name="salary_hra_pct" value="<%= s.salary_hra_pct %>"></div>
+    <div class="f"><label>Conveyance (₹/month)</label><input type="number" step="0.01" name="salary_conveyance" value="<%= s.salary_conveyance %>"></div>
+    <div class="f"><label>Medical (₹/month)</label><input type="number" step="0.01" name="salary_medical" value="<%= s.salary_medical %>"></div>
+  </div>
+  <p class="hint">Special allowance = monthly CTC − (Basic + HRA + Conveyance + Medical).</p>
+  <h2 class="mt">Statutory deductions</h2>
+  <div class="grid g4">
+    <div class="f"><label>PF rate %</label><input type="number" step="0.01" name="pf_rate" value="<%= s.pf_rate %>"></div>
+    <div class="f"><label>PF wage ceiling (₹)</label><input type="number" name="pf_wage_cap" value="<%= s.pf_wage_cap %>"></div>
+    <div class="f"><label>ESI employee %</label><input type="number" step="0.01" name="esi_emp_rate" value="<%= s.esi_emp_rate %>"></div>
+    <div class="f"><label>ESI employer %</label><input type="number" step="0.01" name="esi_er_rate" value="<%= s.esi_er_rate %>"></div>
+    <div class="f"><label>ESI gross limit (₹)</label><input type="number" name="esi_limit" value="<%= s.esi_limit %>"></div>
+    <div class="f"><label>Professional tax (₹/month)</label><input type="number" name="pt_amount" value="<%= s.pt_amount %>"></div>
+    <div class="f"><label>PT applies if gross ≥ (₹)</label><input type="number" name="pt_threshold" value="<%= s.pt_threshold %>"></div>
+  </div>
+  <button class="btn">Save</button>
+</form>
+<% } %>
+
+<% if (tab === 'offer') { %>
+<form method="post" action="/settings" class="card">
+  <%- csrfField %><input type="hidden" name="tab" value="offer">
+  <h2>Offer letter template (HTML)</h2>
+  <p class="small muted">Placeholders: {{date}} {{candidate_name}} {{candidate_first_name}} {{candidate_email}} {{designation}} {{department}} {{joining_date}} {{work_location}} {{reporting_to}} {{ctc_annual}} {{ctc_words}} {{salary_table}} {{expiry_date}} {{company_name}} {{company_address}} {{hr_name}}</p>
+  <textarea name="offer_template" class="code"><%= s.offer_template %></textarea>
+  <div class="form-actions mt"><button class="btn">Save template</button><button class="btn btn-light" name="reset" value="1" data-confirm="Reset to the default template?">Reset to default</button></div>
+</form>
+<% } %>
+
+<% if (tab === 'templates') { %>
+<p class="muted">Customize each automatic email. Placeholders like {{candidate_name}}, {{job_title}}, {{company_name}}, {{hr_name}} are filled automatically — keep the ones shown in the default text.</p>
+<% Object.keys(templates).forEach(function (k) { const t = templates[k]; %>
+<details class="box" id="<%= k %>">
+  <summary><%= t.label %> <span class="muted small">— <%= t.subject %></span></summary>
+  <form method="post" action="/settings">
+    <%- csrfField %><input type="hidden" name="tab" value="templates"><input type="hidden" name="key" value="<%= k %>">
+    <div class="f"><label>Subject</label><input type="text" name="subject" value="<%= t.subject %>"></div>
+    <div class="f"><label>Body (HTML)</label><textarea name="body" class="code" style="min-height:200px"><%= t.body %></textarea></div>
+    <div class="form-actions"><button class="btn btn-sm">Save</button><button class="btn btn-sm btn-light" name="reset" value="1">Reset to default</button></div>
+  </form>
+</details>
+<% }) %>
+<% } %>
+<%- include('partials/footer') %>

@@ -1,0 +1,24 @@
+<%- include('../partials/header') %>
+<form method="post" action="/employees/new" class="card" style="max-width:900px">
+  <%- csrfField %>
+  <div class="alert alert-info">Employee ID will be generated automatically. Next ID: <b><%= nextCode %></b> (change the format in Settings → Employee ID).</div>
+  <div class="grid g2">
+    <div class="f"><label>Full name <span class="req">*</span></label><input type="text" name="full_name" required></div>
+    <div class="f"><label>Phone</label><input type="tel" name="phone"></div>
+    <div class="f"><label>Official email</label><input type="email" name="email" placeholder="name@custin.in"></div>
+    <div class="f"><label>Personal email</label><input type="email" name="personal_email"></div>
+    <div class="f"><label>Department</label><select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>"><%= d.name %></option><% }) %></select></div>
+    <div class="f"><label>Designation</label><input type="text" name="designation"></div>
+    <div class="f"><label>Reporting to</label><input type="text" name="reporting_to"></div>
+    <div class="f"><label>Employment type</label><select name="employment_type"><% ['Full-time','Part-time','Contract','Internship'].forEach(function (t) { %><option><%= t %></option><% }) %></select></div>
+    <div class="f"><label>Work location</label><input type="text" name="work_location"></div>
+    <div class="f"><label>Date of joining</label><input type="date" name="date_of_joining"></div>
+    <div class="f"><label>Annual CTC (₹)</label><input type="number" name="ctc_annual" min="0"><div class="hint">Salary structure is auto-split; you can edit it later.</div></div>
+  </div>
+  <fieldset><legend>How to add</legend>
+    <label class="check"><input type="radio" name="mode" value="onboarding" checked> New joiner – email the onboarding form (they fill details &amp; upload documents)</label>
+    <label class="check"><input type="radio" name="mode" value="active"> Existing employee – add directly as Active (HR fills details)</label>
+  </fieldset>
+  <div class="form-actions"><button class="btn">Create employee</button><a href="/employees" class="btn btn-light">Cancel</a></div>
+</form>
+<%- include('../partials/footer') %>

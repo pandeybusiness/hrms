@@ -1,0 +1,22 @@
+<%- include('../partials/header') %>
+<div class="pills">
+  <a href="/offers" class="<%= !st ? 'active' : '' %>">All</a>
+  <% ['draft','sent','accepted','declined','withdrawn'].forEach(function (x) { %><a href="/offers?status=<%= x %>" class="<%= st === x ? 'active' : '' %>"><%= x[0].toUpperCase() + x.slice(1) %></a><% }) %>
+</div>
+<div class="card table-wrap">
+  <% if (!offers.length) { %><div class="empty">No offers yet. Create one from a selected candidate's page.</div><% } else { %>
+  <table class="t">
+    <tr><th>Candidate</th><th>Designation</th><th class="num">CTC (annual)</th><th>Joining</th><th>Sent</th><th>Expiry</th><th>Status</th><th></th></tr>
+    <% offers.forEach(function (o) { %><tr>
+      <td><a href="/candidates/<%= o.candidate_id %>"><b><%= o.cand_name %></b></a><div class="small muted"><%= o.cand_email %></div></td>
+      <td><%= o.designation %><div class="small muted"><%= o.dept || '' %></div></td>
+      <td class="num"><%= u.money(o.ctc_annual) %></td>
+      <td><%= u.fdate(o.joining_date) %></td>
+      <td><%= u.fdate(o.sent_at) || '-' %></td>
+      <td><%= u.fdate(o.expiry_date) || '-' %></td>
+      <td><%- u.badge(o.status) %></td>
+      <td class="right"><a href="<%= o.status === 'draft' ? '/offers/' + o.id + '/edit' : '/offers/' + o.id %>" class="btn btn-sm btn-light">Open</a></td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+<%- include('../partials/footer') %>

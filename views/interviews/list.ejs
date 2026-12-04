@@ -1,0 +1,34 @@
+<%- include('../partials/header') %>
+<div class="pills">
+  <a href="/interviews?when=upcoming" class="<%= when === 'upcoming' ? 'active' : '' %>">Scheduled</a>
+  <a href="/interviews?when=past" class="<%= when === 'past' ? 'active' : '' %>">Completed / cancelled</a>
+  <a href="/interviews?when=all" class="<%= when === 'all' ? 'active' : '' %>">All</a>
+</div>
+<div class="card table-wrap">
+  <% if (!interviews.length) { %><div class="empty">No interviews. Schedule one from a candidate's page.</div><% } else { %>
+  <table class="t">
+    <tr><th>When</th><th>Candidate</th><th>Round</th><th>Mode / location</th><th>Interviewer</th><th>Status</th><th></th></tr>
+    <% interviews.forEach(function (i) { %><tr>
+      <td class="nowrap"><%= u.fdatetime(i.scheduled_at) %></td>
+      <td><a href="/candidates/<%= i.candidate_id %>"><b><%= i.cand_name %></b></a><div class="small muted"><%= i.job_title || '' %></div></td>
+      <td><%= i.round_name %></td>
+      <td><%= i.mode %><div class="small muted" style="max-width:220px;overflow-wrap:anywhere"><%= i.location || '' %></div></td>
+      <td><%= i.interviewer || '-' %></td>
+      <td><%- u.badge(i.status) %> <% if (i.status === 'completed') { %><%- u.badge(i.result) %><% } %></td>
+      <td>
+        <% if (i.status === 'scheduled') { %>
+        <details><summary class="small">Feedback</summary>
+          <form method="post" action="/interviews/<%= i.id %>/feedback" style="min-width:240px">
+            <%- csrfField %><input type="hidden" name="back" value="interviews">
+            <select name="result" class="mb"><option value="pass">Pass</option><option value="fail">Fail</option><option value="on_hold">On hold</option></select>
+            <select name="rating" class="mb"><option>5</option><option>4</option><option selected>3</option><option>2</option><option>1</option></select>
+            <textarea name="feedback" rows="2" placeholder="Feedback"></textarea>
+            <button class="btn btn-sm mt">Save</button>
+          </form>
+        </details>
+        <% } %>
+      </td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+<%- include('../partials/footer') %>

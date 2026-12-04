@@ -1,0 +1,36 @@
+<%- include('../partials/header') %>
+<p class="muted">Candidate: <a href="/candidates/<%= cand.id %>"><b><%= cand.name %></b></a> (<%= cand.email %>)<%= cand.expected_ctc ? ' · expected CTC ' + u.money(cand.expected_ctc) : '' %></p>
+<form method="post" action="/offers/save">
+  <%- csrfField %>
+  <input type="hidden" name="id" value="<%= offer.id || '' %>">
+  <input type="hidden" name="candidate_id" value="<%= cand.id %>">
+  <div class="card">
+    <h2>Offer details</h2>
+    <div class="grid g3">
+      <div class="f"><label>Designation <span class="req">*</span></label><input type="text" name="designation" value="<%= offer.designation || '' %>" required></div>
+      <div class="f"><label>Department</label>
+        <select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= offer.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+      <div class="f"><label>Annual CTC (₹) <span class="req">*</span></label><input type="number" name="ctc_annual" min="0" step="1" value="<%= offer.ctc_annual || '' %>" required></div>
+      <div class="f"><label>Date of joining <span class="req">*</span></label><input type="date" name="joining_date" value="<%= offer.joining_date || '' %>" required></div>
+      <div class="f"><label>Offer valid till</label><input type="date" name="expiry_date" value="<%= offer.expiry_date || '' %>"></div>
+      <div class="f"><label>Work location</label><input type="text" name="work_location" value="<%= offer.work_location || '' %>"></div>
+      <div class="f"><label>Reporting to</label><input type="text" name="reporting_to" value="<%= offer.reporting_to || '' %>"></div>
+    </div>
+    <p class="hint">Salary break-up is generated automatically from CTC using the percentages in Settings → Payroll.</p>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Offer letter content</h2><button class="btn btn-sm btn-light" name="action" value="regen" data-confirm="Regenerate the letter from the template? Manual edits will be lost.">↻ Regenerate from template</button></div>
+    <% if (offer.body) { %>
+      <div class="paper mb" style="max-height:480px;overflow:auto"><%- offer.body %></div>
+      <details class="box"><summary>Edit letter HTML</summary><textarea name="body" class="code"><%= offer.body %></textarea></details>
+    <% } else { %>
+      <p class="muted">The letter will be generated from the offer template when you save.</p>
+    <% } %>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-light" name="action" value="save">Save draft</button>
+    <button class="btn btn-green" name="action" value="send" data-confirm="Send this offer letter to <%= cand.email %>?">✉ Save &amp; send to candidate</button>
+    <a href="/candidates/<%= cand.id %>" class="btn btn-light">Cancel</a>
+  </div>
+</form>
+<%- include('../partials/footer') %>

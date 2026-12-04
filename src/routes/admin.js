@@ -1,0 +1,127 @@
+'use strict';
+const router = require('express').Router();
+const bcrypt = require('bcryptjs');
+const db = require('../db');
+const U = require('../util');
+const settings = require('../settings');
+const mailer = require('../mailer');
+const svc = require('../services');
+const { DEFAULT_OFFER_TEMPLATE } = require('../schema');
+const { ah, flash, adminOnly } = require('../middleware');
+
+/** Email providers: picking one pre-fills SMTP host/port/security. */
+const MAIL_PROVIDERS = {
+  hostinger: { label: 'Hostinger Email', host: 'smtp.hostinger.com', port: '465', secure: 'ssl', help: 'Use your full Hostinger mailbox address (e.g. hr@custin.in) and its mailbox password. Create the mailbox in hPanel → Emails.' },
+  gmail: { label: 'Gmail / Google Workspace', host: 'smtp.gmail.com', port: '465', secure: 'ssl', help: 'Turn on 2-Step Verification on the Google account, then create an App Password (myaccount.google.com → Security → App passwords) and paste the 16-character app password here. The "From email" must be the same Gmail address or a verified alias.' },
+  outlook: { label: 'Microsoft 365 / Outlook', host: 'smtp.office365.com', port: '587', secure: 'tls', help: 'Use the full mailbox address and password. SMTP AUTH must be enabled for the mailbox in Microsoft 365 admin.' },
+  custom: { label: 'Custom SMTP', host: '', port: '587', secure: 'tls', help: 'Enter the SMTP details from your email provider.' },
+};
+
+const TABS = {
+  general: ['company_name', 'company_address', 'company_phone', 'company_website', 'company_logo_url', 'hr_name', 'hr_email', 'weekly_off', 'offer_validity_days'],
+  employee_id: ['emp_prefix', 'emp_padding', 'emp_next_seq'],
+  email: ['smtp_provider', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'mail_from_email', 'mail_from_name'],
+  payroll: ['salary_basic_pct', 'salary_hra_pct', 'salary_conveyance', 'salary_medical', 'pf_rate', 'pf_wage_cap', 'esi_emp_rate', 'esi_er_rate', 'esi_limit', 'pt_amount', 'pt_threshold'],
+};
+
+router.get('/settings', adminOnly, ah(async (req, res) => {
+  const tab = ['general', 'employee_id', 'email', 'payroll', 'offer', 'templates'].includes(req.query.tab) ? req.query.tab : 'general';
+  const templates = {};
+  for (const k of Object.keys(mailer.TEMPLATES)) templates[k] = { ...(await mailer.getTemplate(k)), label: mailer.TEMPLATES[k].label };
+  res.render('settings', { title: 'Settings', tab, MAIL_PROVIDERS, templates, previewCode: await svc.previewEmpCode() });
+}));
+
+router.post('/settings', adminOnly, ah(async (req, res) => {
+  const tab = req.body.tab;
+  const b = req.body;
+  if (TABS[tab]) {
+    for (const k of TABS[tab]) {
+      let v = k === 'weekly_off' ? [].concat(b.weekly_off || []).join(',') : U.str(b[k], 2000);
+      // Duplicates are skipped automatically when generating, so any start number is safe
+      if (k === 'emp_next_seq') v = String(Math.max(1, parseInt(v, 10) || 1));
+      if (k === 'emp_padding') v = String(Math.min(8, Math.max(1, parseInt(v, 10) || 4)));
+      await settings.set(k, v);
+    }
+    if (tab === 'email') {
+      if (b.smtp_pass) await settings.set('smtp_pass', b.smtp_pass.replace(/\s+/g, b.smtp_provider === 'gmail' ? '' : ' ').trim());
+      await settings.set('mail_enabled', b.mail_enabled ? '1' : '0');
+    }
+  } else if (tab === 'offer') {
+    await settings.set('offer_template', b.reset ? DEFAULT_OFFER_TEMPLATE : String(b.offer_template || ''));
+  } else if (tab === 'templates') {
+    const key = b.key;
+    if (mailer.TEMPLATES[key]) {
+      if (b.reset) {
+        await db.q('DELETE FROM settings WHERE k IN (?, ?)', [`tpl_${key}_subject`, `tpl_${key}_body`]);
+        settings.reset();
+      } else {
+        await settings.set(`tpl_${key}_subject`, U.str(b.subject, 255));
+        await settings.set(`tpl_${key}_body`, String(b.body || ''));
+      }
+    }
+  }
+  flash(req, 'success', 'Settings saved.');
+  res.redirect(`/settings?tab=${encodeURIComponent(tab || 'general')}${b.key ? '#' + encodeURIComponent(b.key) : ''}`);
+}));
+
+router.post('/settings/test-email', adminOnly, ah(async (req, res) => {
+  const to = U.str(req.body.to, 190) || req.session.user.email;
+  const r = await mailer.sendMail({
+    to, subject: 'HRMS test email ✔', template: 'test',
+    html: `<p>Hello,</p><p>This is a test email from your HRMS. If you received this, your email settings are working correctly.</p><p>Sent at ${U.fdatetime(U.nowSql())}.</p>`,
+  });
+  flash(req, r.ok ? 'success' : 'error', r.ok ? `Test email sent to ${to}.` : `Email failed: ${r.error}`);
+  res.redirect('/settings?tab=email');
+}));
+
+/* ================= USERS ================= */
+
+router.get('/users', adminOnly, ah(async (req, res) => {
+  const users = await db.q('SELECT u.*, e.emp_code FROM users u LEFT JOIN employees e ON e.id = u.employee_id ORDER BY u.role, u.name');
+  res.render('users', { title: 'Users & Roles', users });
+}));
+
+router.post('/users', adminOnly, ah(async (req, res) => {
+  const b = req.body;
+  const id = U.intOrNull(b.id);
+  const role = ['admin', 'hr', 'employee'].includes(b.role) ? b.role : 'hr';
+  if (b.action === 'create') {
+    const email = U.str(b.email, 190).toLowerCase();
+    const name = U.str(b.name, 150);
+    if (!name || !U.isEmail(email)) { flash(req, 'error', 'Name and valid email are required.'); return res.redirect('/users'); }
+    if (await db.row('SELECT id FROM users WHERE email = ?', [email])) { flash(req, 'error', 'Email already exists.'); return res.redirect('/users'); }
+    const pass = String(b.password || '') || U.tempPassword();
+    if (pass.length < 8) { flash(req, 'error', 'Password must be at least 8 characters.'); return res.redirect('/users'); }
+    await db.insert('users', { name, email, role, password_hash: bcrypt.hashSync(pass, 10), active: 1, must_change_password: b.password ? 0 : 1 });
+    if (!b.password) {
+      mailer.queueTemplate('welcome', email, { candidate_name: name, emp_code: '-', login_email: email, temp_password: pass, login_url: `${svc.baseUrl(req)}/login` });
+    }
+    flash(req, 'success', `User created.${b.password ? '' : ` Temporary password: ${pass} (emailed).`}`);
+  } else if (id) {
+    if (id === req.session.user.id && b.action !== 'reset') { flash(req, 'error', 'You cannot change your own role or status.'); return res.redirect('/users'); }
+    if (b.action === 'role') await db.update('users', { role }, id);
+    if (b.action === 'toggle') await db.q('UPDATE users SET active = 1 - active WHERE id = ?', [id]);
+    if (b.action === 'reset') {
+      const pass = U.tempPassword();
+      await db.update('users', { password_hash: bcrypt.hashSync(pass, 10), must_change_password: 1 }, id);
+      flash(req, 'success', `New temporary password: ${pass}`);
+      return res.redirect('/users');
+    }
+    if (b.action === 'delete') {
+      const admins = await db.val("SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1 AND id <> ?", [id]);
+      if (!admins) { flash(req, 'error', 'At least one active admin is required.'); return res.redirect('/users'); }
+      await db.q('DELETE FROM users WHERE id = ?', [id]);
+    }
+    flash(req, 'success', 'User updated.');
+  }
+  res.redirect('/users');
+}));
+
+/* ================= EMAIL LOG ================= */
+
+router.get('/email-log', ah(async (req, res) => {
+  const logs = await db.q('SELECT * FROM email_log ORDER BY id DESC LIMIT 300');
+  res.render('email_log', { title: 'Email Log', logs });
+}));
+
+module.exports = router;

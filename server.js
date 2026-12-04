@@ -1,0 +1,101 @@
+'use strict';
+const config = require('./src/config');
+const path = require('path');
+const express = require('express');
+const session = require('express-session');
+const MySQLStore = require('express-mysql-session')(session);
+const db = require('./src/db');
+const { migrate } = require('./src/schema');
+const settings = require('./src/settings');
+const mw = require('./src/middleware');
+
+const app = express();
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '7d' }));
+app.get('/healthz', (req, res) => res.json({ ok: true, db: dbReady, error: dbError }));
+
+/* ---------- Database readiness (keeps the app up and shows a clear error if MySQL is unreachable) ---------- */
+let dbReady = false;
+let dbError = null;
+async function initDb() {
+  try {
+    await migrate();
+    await settings.load();
+    dbReady = true;
+    dbError = null;
+    console.log('Database ready');
+  } catch (e) {
+    dbError = e.message;
+    console.error('Database init failed:', e.message);
+  }
+}
+app.use(async (req, res, next) => {
+  if (!dbReady) await initDb();
+  if (!dbReady) {
+    return res.status(503).send(`<div style="font-family:sans-serif;max-width:640px;margin:60px auto"><h2>Database connection failed</h2>
+<p>Check DB_HOST, DB_NAME, DB_USER and DB_PASSWORD in the environment variables of the Node.js app.</p>
+<pre style="background:#f3f4f6;padding:12px;white-space:pre-wrap">${String(dbError).replace(/</g, '&lt;')}</pre></div>`);
+  }
+  next();
+});
+
+app.use(
+  session({
+    name: 'hrms.sid',
+    secret: config.sessionSecret,
+    resave: false,
+    saveUninitialized: false,
+    rolling: true,
+    store: new MySQLStore({ ...config.db, createDatabaseTable: true, clearExpired: true, expiration: 8 * 3600 * 1000 }),
+    cookie: { httpOnly: true, sameSite: 'lax', secure: config.env === 'production' ? 'auto' : false, maxAge: 8 * 3600 * 1000 },
+  })
+);
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use((req, res, next) => {
+  res.set('X-Frame-Options', 'SAMEORIGIN');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Referrer-Policy', 'same-origin');
+  next();
+});
+app.use(mw.locals);
+app.use(mw.csrfGlobal);
+
+/* ---------- First run: create the admin account ---------- */
+app.use(
+  mw.ah(async (req, res, next) => {
+    if (req.path === '/setup' || req.path.startsWith('/careers')) return next();
+    const users = await db.val('SELECT COUNT(*) FROM users');
+    if (users === 0) return res.redirect('/setup');
+    next();
+  })
+);
+
+app.use(require('./src/routes/auth'));
+app.use(require('./src/routes/public'));
+app.use(mw.requireLogin);
+app.use(require('./src/routes/dashboard'));
+app.use(require('./src/routes/me'));
+app.use(require('./src/routes/files'));
+app.use(require('./src/routes/payslip'));
+app.use(mw.staffOnly);
+app.use(require('./src/routes/recruitment'));
+app.use(require('./src/routes/offers'));
+app.use(require('./src/routes/people'));
+app.use(require('./src/routes/time'));
+app.use(require('./src/routes/payroll'));
+app.use(require('./src/routes/admin'));
+
+app.use((req, res) => res.status(404).render('error', { title: 'Not found', message: 'The page you are looking for does not exist.' }));
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).render('error', { title: 'Something went wrong', message: config.env === 'production' ? 'An unexpected error occurred. Please try again.' : err.message });
+});
+
+initDb().finally(() => {
+  app.listen(config.port, () => console.log(`HRMS running on port ${config.port}`));
+});

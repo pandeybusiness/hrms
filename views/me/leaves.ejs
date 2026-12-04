@@ -1,0 +1,33 @@
+<%- include('../partials/header') %>
+<div class="grid g-side">
+  <div>
+    <div class="card">
+      <h2>Leave balance (<%= new Date().getFullYear() %>)</h2>
+      <table class="t"><tr><th>Type</th><th class="num">Quota</th><th class="num">Used</th><th class="num">Pending</th><th class="num">Available</th></tr>
+        <% balances.forEach(function (b) { %><tr><td><%= b.name %></td><td class="num"><%= b.is_paid ? b.annual_quota : '-' %></td><td class="num"><%= b.used %></td><td class="num"><%= b.pending %></td><td class="num"><b><%= b.is_paid ? (b.balance - b.pending) : '-' %></b></td></tr><% }) %>
+      </table>
+    </div>
+    <div class="card table-wrap">
+      <h2>My requests</h2>
+      <% if (!requests.length) { %><p class="muted">No leave requests yet.</p><% } else { %>
+      <table class="t"><tr><th>Type</th><th>Dates</th><th class="num">Days</th><th>Reason</th><th>Status</th><th></th></tr>
+        <% requests.forEach(function (r) { %><tr>
+          <td><%= r.type_name %></td><td class="nowrap"><%= u.fdate(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + u.fdate(r.to_date) : '' %></td><td class="num"><%= r.days %></td>
+          <td><%= r.reason || '' %><% if (r.review_note) { %><div class="small muted">HR: <%= r.review_note %></div><% } %></td><td><%- u.badge(r.status) %></td>
+          <td><% if (r.status === 'pending') { %><form method="post" action="/me/leaves/<%= r.id %>/cancel" data-confirm="Cancel this request?"><%- csrfField %><button class="btn btn-sm btn-light">Cancel</button></form><% } %></td>
+        </tr><% }) %>
+      </table><% } %>
+    </div>
+  </div>
+  <form method="post" action="/me/leaves" class="card">
+    <%- csrfField %>
+    <h2>Apply for leave</h2>
+    <div class="f"><label>Leave type</label><select name="leave_type_id" required><% balances.forEach(function (b) { %><option value="<%= b.id %>"><%= b.name %><%= b.is_paid ? ' (' + (b.balance - b.pending) + ' available)' : '' %></option><% }) %></select></div>
+    <div class="f"><label>From</label><input type="date" name="from_date" required></div>
+    <div class="f"><label>To</label><input type="date" name="to_date"></div>
+    <label class="check mb"><input type="checkbox" name="half_day" value="1"> Half day (single date)</label>
+    <div class="f"><label>Reason</label><textarea name="reason" rows="3"></textarea></div>
+    <button class="btn">Submit request</button>
+  </form>
+</div>
+<%- include('../partials/footer') %>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup · HRMS</title><link rel="stylesheet" href="/style.css?v=1"></head>
+<body>
+<div class="auth">
+  <div class="card" style="max-width:460px">
+    <span class="logo">H</span>
+    <h1>Welcome! Let's set up your HRMS</h1>
+    <p class="muted mt0">Database connected and tables created. Create the first <b>Admin</b> account.</p>
+    <% flash.forEach(function (f) { %><div class="alert alert-<%= f.type %>"><%= f.msg %></div><% }) %>
+    <form method="post" action="/setup">
+      <%- csrfField %>
+      <div class="f"><label>Company name</label><input type="text" name="company_name" value="<%= s.company_name %>" required></div>
+      <div class="f"><label>Your name</label><input type="text" name="name" required></div>
+      <div class="f"><label>Admin email</label><input type="email" name="email" required placeholder="hr@custin.in"></div>
+      <div class="f"><label>Password</label><input type="password" name="password" minlength="8" required><div class="hint">Minimum 8 characters.</div></div>
+      <button class="btn" style="width:100%;justify-content:center">Create admin &amp; continue</button>
+    </form>
+  </div>
+</div>
+</body></html>

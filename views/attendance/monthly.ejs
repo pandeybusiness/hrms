@@ -1,0 +1,25 @@
+<%- include('../partials/header') %>
+<%
+  const code = { present: 'P', absent: 'A', half_day: 'H', wfh: 'W', leave: 'L', lwp: 'LW', holiday: 'HO', week_off: 'WO' };
+%>
+<div class="toolbar">
+  <form method="get" action="/attendance/monthly" class="inline-form"><div class="f"><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></div></form>
+  <span class="grow"></span>
+  <a href="/attendance" class="btn btn-light">Daily attendance</a>
+</div>
+<div class="card table-wrap">
+  <h2><%= u.monthLabel(month) %></h2>
+  <p class="small muted">P Present · A Absent · H Half day · W WFH · L Paid leave · LW Leave without pay · HO Holiday · WO Week off. LOP for payroll = A + LW + ½ H.</p>
+  <table class="att" style="border-collapse:collapse;width:100%">
+    <tr><th style="text-align:left">Employee</th><% for (let d = 1; d <= dim; d++) { %><th><%= d %></th><% } %><th>P</th><th>LOP</th></tr>
+    <% employees.forEach(function (e) {
+      const g = grid[e.id] || {}; let p = 0, lop = 0;
+      Object.values(g).forEach(function (st) { if (['present','wfh'].includes(st)) p++; if (st === 'half_day') { p += 0.5; lop += 0.5; } if (['absent','lwp'].includes(st)) lop++; });
+    %><tr>
+      <td style="text-align:left;white-space:nowrap"><b><%= e.emp_code %></b> <%= e.full_name %></td>
+      <% for (let d = 1; d <= dim; d++) { const st = g[d]; %><td class="<%= st ? 'a-' + st : '' %>"><%= st ? code[st] : '' %></td><% } %>
+      <td><b><%= p %></b></td><td><b><%= lop %></b></td>
+    </tr><% }) %>
+  </table>
+</div>
+<%- include('../partials/footer') %>

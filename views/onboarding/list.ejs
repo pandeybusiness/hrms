@@ -1,0 +1,27 @@
+<%- include('../partials/header') %>
+<div class="alert alert-info">Flow: <b>Offer accepted</b> → employee ID auto-generated → onboarding form emailed → joiner submits details &amp; documents → HR verifies → <b>Activate</b> (login created + welcome email).</div>
+<div class="card table-wrap">
+  <div class="card-h"><h2>In progress</h2><a href="/employees/new" class="btn btn-sm btn-light">+ Add joiner manually</a></div>
+  <% if (!rows.length) { %><div class="empty">No one is onboarding right now.</div><% } else { %>
+  <table class="t">
+    <tr><th>Emp ID</th><th>Name</th><th>Designation</th><th>Joining</th><th class="num">Documents</th><th>Form status</th><th></th></tr>
+    <% rows.forEach(function (e) { %><tr>
+      <td><b><%= e.emp_code %></b></td>
+      <td><%= e.full_name %><div class="small muted"><%= e.personal_email || e.email || '' %></div></td>
+      <td><%= e.designation || '-' %><div class="small muted"><%= e.dept || '' %></div></td>
+      <td><%= u.fdate(e.date_of_joining) || '-' %></td>
+      <td class="num"><%= e.docs %></td>
+      <td><%- u.badge(e.onboarding_status, e.onboarding_status === 'pending' ? 'Waiting for joiner' : e.onboarding_status === 'submitted' ? 'Submitted – verify' : null) %></td>
+      <td class="right"><a href="/employees/<%= e.id %>?tab=onboarding" class="btn btn-sm <%= e.onboarding_status === 'submitted' ? '' : 'btn-light' %>"><%= e.onboarding_status === 'submitted' ? 'Review & activate' : 'Open' %></a></td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+<% if (recent.length) { %>
+<div class="card table-wrap">
+  <h2>Recently onboarded</h2>
+  <table class="t"><tr><th>Emp ID</th><th>Name</th><th>Designation</th><th>Joined</th></tr>
+    <% recent.forEach(function (e) { %><tr><td><%= e.emp_code %></td><td><a href="/employees/<%= e.id %>"><%= e.full_name %></a></td><td><%= e.designation || '-' %></td><td><%= u.fdate(e.date_of_joining) %></td></tr><% }) %>
+  </table>
+</div>
+<% } %>
+<%- include('../partials/footer') %>

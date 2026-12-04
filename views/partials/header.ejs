@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title ? title + ' · ' : '' %><%= s.company_name %> HRMS</title>
+<link rel="stylesheet" href="/style.css?v=1">
+</head>
+<body>
+<%
+  const nav = [];
+  if (isStaff) {
+    nav.push({ h: 'Overview' }, { href: '/', label: 'Dashboard', icon: '▦' });
+    nav.push({ h: 'Recruitment' },
+      { href: '/jobs', label: 'Job Openings', icon: '◧' },
+      { href: '/candidates', label: 'Candidates', icon: '☺', badge: navCounts && navCounts.applied },
+      { href: '/interviews', label: 'Interviews', icon: '◷' },
+      { href: '/offers', label: 'Offer Letters', icon: '✉' },
+      { href: '/onboarding', label: 'Onboarding', icon: '➜', badge: navCounts && navCounts.onboarding });
+    nav.push({ h: 'People' },
+      { href: '/employees', label: 'Employees', icon: '◉' },
+      { href: '/departments', label: 'Departments', icon: '▤' },
+      { href: '/attendance', label: 'Attendance', icon: '✓' },
+      { href: '/leaves', label: 'Leaves', icon: '☂', badge: navCounts && navCounts.leaves },
+      { href: '/holidays', label: 'Holidays', icon: '★' });
+    nav.push({ h: 'Payroll' }, { href: '/payroll', label: 'Payroll Runs', icon: '₹' });
+    nav.push({ h: 'Admin' }, { href: '/email-log', label: 'Email Log', icon: '✉' });
+    if (user.role === 'admin') nav.push({ href: '/settings', label: 'Settings', icon: '⚙' }, { href: '/users', label: 'Users & Roles', icon: '⚿' });
+    nav.push({ href: '/careers', label: 'Careers Page ↗', icon: '◎', target: '_blank' });
+  } else {
+    nav.push({ href: '/', label: 'Dashboard', icon: '▦' });
+  }
+  if (user.employee_id) {
+    nav.push({ h: 'My Space' },
+      { href: '/me/attendance', label: 'My Attendance', icon: '✓' },
+      { href: '/me/leaves', label: 'My Leaves', icon: '☂' },
+      { href: '/me/payslips', label: 'My Payslips', icon: '₹' });
+  }
+  nav.push({ href: '/profile', label: 'My Profile', icon: '☺' });
+  const isActive = (href) => href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
+%>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt=""><% } else { %><span class="logo"><%= (s.company_name || 'H')[0] %></span><% } %>
+      <div><strong><%= s.company_name %></strong><small>HRMS &amp; Payroll</small></div>
+    </div>
+    <nav>
+      <% nav.forEach(function (n) { if (n.h) { %><div class="nav-h"><%= n.h %></div><% } else { %>
+        <a href="<%= n.href %>" class="<%= isActive(n.href) ? 'active' : '' %>" <%= n.target ? 'target=_blank rel=noopener' : '' %>><span class="ico"><%= n.icon %></span><%= n.label %><% if (n.badge) { %><span class="nav-badge"><%= n.badge %></span><% } %></a>
+      <% } }) %>
+    </nav>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+      <h1><%= title %></h1>
+      <div class="user-menu">
+        <span class="avatar"><%= (user.name || '?')[0].toUpperCase() %></span>
+        <div class="who"><strong><%= user.name %></strong><small><%= user.role.toUpperCase() %></small></div>
+        <a href="/logout" class="btn btn-sm btn-light">Logout</a>
+      </div>
+    </header>
+    <main class="content">
+      <% flash.forEach(function (f) { %><div class="alert alert-<%= f.type %>"><%= f.msg %></div><% }) %>

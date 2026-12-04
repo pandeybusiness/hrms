@@ -1,0 +1,36 @@
+<%- include('../partials/header') %>
+<div class="grid g-side">
+  <div class="card table-wrap">
+    <h2>Payroll runs</h2>
+    <% if (!runs.length) { %><div class="empty">No payroll processed yet.</div><% } else { %>
+    <table class="t">
+      <tr><th>Month</th><th class="num">Employees</th><th class="num">Gross</th><th class="num">Deductions</th><th class="num">Net pay</th><th>Status</th><th></th></tr>
+      <% runs.forEach(function (r) { %><tr>
+        <td><b><%= u.monthLabel(r.month) %></b></td>
+        <td class="num"><%= r.emps %></td>
+        <td class="num"><%= u.money(r.gross) %></td>
+        <td class="num"><%= u.money(r.ded) %></td>
+        <td class="num"><b><%= u.money(r.net) %></b></td>
+        <td><%- u.badge(r.status) %></td>
+        <td class="right"><a href="/payroll/<%= r.id %>" class="btn btn-sm btn-light">Open</a></td>
+      </tr><% }) %>
+    </table><% } %>
+  </div>
+  <div>
+    <form method="post" action="/payroll" class="card">
+      <%- csrfField %>
+      <h2>Run payroll</h2>
+      <div class="f"><label>Month</label><input type="month" name="month" value="<%= defaultMonth %>" required></div>
+      <button class="btn">Generate payroll draft</button>
+      <p class="hint">Includes active employees with a salary structure. LOP is calculated from attendance (Absent, LWP, ½ Half-day) plus days before joining / after exit.</p>
+    </form>
+    <% if (noStructure.length) { %>
+    <div class="card">
+      <h3>⚠ Missing salary structure</h3>
+      <p class="small muted">These active employees will be skipped:</p>
+      <ul><% noStructure.forEach(function (e) { %><li><a href="/employees/<%= e.id %>?tab=salary"><%= e.emp_code %> – <%= e.full_name %></a></li><% }) %></ul>
+    </div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/footer') %>

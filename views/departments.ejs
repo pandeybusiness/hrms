@@ -1,0 +1,24 @@
+<%- include('partials/header') %>
+<div class="grid g-side">
+  <div class="card table-wrap">
+    <table class="t">
+      <tr><th>Department</th><th class="num">Active employees</th><th class="num">Open jobs</th><th></th></tr>
+      <% departments.forEach(function (d) { %><tr>
+        <td>
+          <form method="post" action="/departments" class="inline-form"><%- csrfField %><input type="hidden" name="id" value="<%= d.id %>">
+            <div class="f"><input type="text" name="name" value="<%= d.name %>" required></div><button class="btn btn-sm btn-light">Rename</button></form>
+        </td>
+        <td class="num"><a href="/employees?dept=<%= d.id %>"><%= d.emps %></a></td>
+        <td class="num"><%= d.jobs %></td>
+        <td class="right"><form method="post" action="/departments" class="inline" data-confirm="Delete this department?"><%- csrfField %><input type="hidden" name="id" value="<%= d.id %>"><button class="btn btn-sm btn-light" name="action" value="delete">Delete</button></form></td>
+      </tr><% }) %>
+    </table>
+  </div>
+  <form method="post" action="/departments" class="card">
+    <%- csrfField %>
+    <h2>Add department</h2>
+    <div class="f"><input type="text" name="name" required placeholder="Department name"></div>
+    <button class="btn">Add</button>
+  </form>
+</div>
+<%- include('partials/footer') %>

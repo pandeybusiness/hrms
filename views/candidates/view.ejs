@@ -1,0 +1,149 @@
+<%- include('../partials/header') %>
+<%
+  const flow = ['applied', 'shortlisted', 'interview', 'selected', 'offered', 'offer_accepted', 'hired'];
+  const idx = flow.indexOf(c.status);
+  const nowLocal = u.ymd() + 'T10:00';
+%>
+<div class="steps">
+  <% flow.forEach(function (st, i) { %><div class="<%= idx > i ? 'done' : idx === i ? 'cur' : '' %>"><%= u.CANDIDATE_STATUSES[st] %></div><% }) %>
+</div>
+<% if (['rejected', 'on_hold', 'offer_declined'].includes(c.status)) { %><div class="alert alert-warning">Current status: <b><%= u.CANDIDATE_STATUSES[c.status] %></b></div><% } %>
+
+<div class="grid g-side">
+  <div>
+    <div class="card">
+      <div class="card-h">
+        <div><h2 style="margin:0"><%= c.name %></h2><span class="muted"><%= c.job_title || 'No position' %></span></div>
+        <%- u.badge(c.status) %>
+      </div>
+      <dl class="kv">
+        <dt>Email</dt><dd><a href="mailto:<%= c.email %>"><%= c.email %></a></dd>
+        <dt>Phone</dt><dd><%= c.phone || '-' %></dd>
+        <dt>Location</dt><dd><%= c.location || '-' %></dd>
+        <dt>Experience</dt><dd><%= c.experience_years != null ? c.experience_years + ' years' : '-' %></dd>
+        <dt>Current / Expected CTC</dt><dd><%= c.current_ctc ? u.money(c.current_ctc) : '-' %> / <%= c.expected_ctc ? u.money(c.expected_ctc) : '-' %></dd>
+        <dt>Notice period</dt><dd><%= c.notice_period || '-' %></dd>
+        <dt>LinkedIn</dt><dd><% if (c.linkedin) { %><a href="<%= c.linkedin %>" target="_blank" rel="noopener"><%= c.linkedin %></a><% } else { %>-<% } %></dd>
+        <dt>Source</dt><dd><%= c.source %> · applied <%= u.fdate(c.created_at) %></dd>
+        <dt>Resume</dt><dd><% if (c.resume_file_id) { %><a href="/files/<%= c.resume_file_id %>" target="_blank">View resume</a> · <a href="/files/<%= c.resume_file_id %>?download">Download</a><% } else { %>-<% } %></dd>
+        <% if (employee) { %><dt>Employee</dt><dd><a href="/employees/<%= employee.id %>"><b><%= employee.emp_code %></b></a> <%- u.badge(employee.status) %></dd><% } %>
+      </dl>
+    </div>
+
+    <div class="card">
+      <h2>Actions</h2>
+      <div class="form-actions">
+        <% if (['applied', 'on_hold'].includes(c.status)) { %>
+          <form method="post" action="/candidates/<%= c.id %>/status" class="inline"><%- csrfField %><input type="hidden" name="notify" value="1"><button class="btn" name="status" value="shortlisted">✔ Shortlist &amp; notify</button></form>
+        <% } %>
+        <% if (['interview', 'shortlisted', 'on_hold'].includes(c.status)) { %>
+          <form method="post" action="/candidates/<%= c.id %>/status" class="inline"><%- csrfField %><input type="hidden" name="notify" value="1"><button class="btn btn-green" name="status" value="selected">★ Mark selected &amp; notify</button></form>
+        <% } %>
+        <% if (['selected', 'interview', 'shortlisted', 'offer_declined'].includes(c.status)) { %>
+          <a href="/offers/new?candidate=<%= c.id %>" class="btn btn-green">✉ Create offer letter</a>
+        <% } %>
+        <% if (!['hired', 'rejected', 'offer_accepted'].includes(c.status)) { %>
+          <form method="post" action="/candidates/<%= c.id %>/status" class="inline"><%- csrfField %><button class="btn btn-light" name="status" value="on_hold">Put on hold</button></form>
+          <form method="post" action="/candidates/<%= c.id %>/status" class="inline" data-confirm="Reject this candidate and send a regret email?"><%- csrfField %><input type="hidden" name="notify" value="1"><button class="btn btn-red" name="status" value="rejected">✖ Reject &amp; notify</button></form>
+        <% } %>
+      </div>
+      <details class="box mt">
+        <summary>Change status manually</summary>
+        <form method="post" action="/candidates/<%= c.id %>/status" class="inline-form">
+          <%- csrfField %>
+          <div class="f"><select name="status"><% Object.keys(u.CANDIDATE_STATUSES).forEach(function (k) { %><option value="<%= k %>" <%= c.status === k ? 'selected' : '' %>><%= u.CANDIDATE_STATUSES[k] %></option><% }) %></select></div>
+          <div class="f" style="flex:1"><input type="text" name="note" placeholder="Reason / note (optional)"></div>
+          <label class="check"><input type="checkbox" name="notify" value="1"> Email candidate</label>
+          <button class="btn btn-light">Update</button>
+        </form>
+        <p class="hint">Emails are sent for Shortlisted, Selected and Rejected.</p>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Interviews</h2></div>
+      <% if (!interviews.length) { %><p class="muted">No interviews yet.</p><% } %>
+      <% interviews.forEach(function (i) { %>
+        <div class="box" style="border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:10px">
+          <div class="card-h" style="margin-bottom:6px">
+            <div><b><%= i.round_name %></b> · <%= u.fdatetime(i.scheduled_at) %> (<%= i.duration_min %> min)<div class="small muted"><%= i.mode %> · <%= i.location || '-' %> · Interviewer: <%= i.interviewer || '-' %></div></div>
+            <div><%- u.badge(i.status) %> <% if (i.status === 'completed') { %><%- u.badge(i.result) %><% } %></div>
+          </div>
+          <% if (i.status === 'completed') { %>
+            <p class="small"><b>Rating:</b> <%= '★'.repeat(i.rating || 0) %><%= '☆'.repeat(5 - (i.rating || 0)) %></p>
+            <% if (i.feedback) { %><p class="small prewrap"><%= i.feedback %></p><% } %>
+          <% } %>
+          <% if (i.status !== 'cancelled') { %>
+          <details><summary class="small"><%= i.status === 'completed' ? 'Edit feedback' : 'Add feedback / result' %></summary>
+            <form method="post" action="/interviews/<%= i.id %>/feedback" class="mt">
+              <%- csrfField %>
+              <div class="grid g2">
+                <div class="f"><label>Result</label><select name="result"><option value="pass" <%= i.result === 'pass' ? 'selected' : '' %>>Pass</option><option value="fail" <%= i.result === 'fail' ? 'selected' : '' %>>Fail</option><option value="on_hold" <%= i.result === 'on_hold' ? 'selected' : '' %>>On hold</option></select></div>
+                <div class="f"><label>Rating (1-5)</label><select name="rating"><% [5,4,3,2,1].forEach(function (r) { %><option <%= i.rating == r ? 'selected' : '' %>><%= r %></option><% }) %></select></div>
+              </div>
+              <div class="f"><label>Feedback</label><textarea name="feedback" rows="3"><%= i.feedback || '' %></textarea></div>
+              <button class="btn btn-sm">Save feedback</button>
+            </form>
+            <% if (i.status === 'scheduled') { %><form method="post" action="/interviews/<%= i.id %>/cancel" class="mt" data-confirm="Cancel this interview?"><%- csrfField %><button class="btn btn-sm btn-light">Cancel interview</button></form><% } %>
+          </details>
+          <% } %>
+        </div>
+      <% }) %>
+      <% if (!['hired', 'rejected', 'offer_accepted'].includes(c.status)) { %>
+      <details class="box mt" <%= ['shortlisted'].includes(c.status) && !interviews.length ? 'open' : '' %>>
+        <summary>+ Schedule interview</summary>
+        <form method="post" action="/candidates/<%= c.id %>/interviews">
+          <%- csrfField %>
+          <div class="grid g2">
+            <div class="f"><label>Round <span class="req">*</span></label>
+              <input type="text" name="round_name" list="rounds" required value="<%= interviews.length ? 'Round ' + (interviews.length + 1) : 'HR Screening' %>">
+              <datalist id="rounds"><option>HR Screening</option><option>Technical Round</option><option>Managerial Round</option><option>Final / Director Round</option><option>Assignment Review</option></datalist></div>
+            <div class="f"><label>Date &amp; time <span class="req">*</span></label><input type="datetime-local" name="scheduled_at" required value="<%= nowLocal %>"></div>
+            <div class="f"><label>Duration (minutes)</label><input type="number" name="duration_min" value="45" min="10"></div>
+            <div class="f"><label>Mode</label><select name="mode"><option>In-person</option><option>Video call</option><option>Phone</option></select></div>
+            <div class="f"><label>Location / meeting link</label><input type="text" name="location" placeholder="Office address or Google Meet / Zoom link"></div>
+            <div class="f"><label>Interviewer</label><input type="text" name="interviewer" list="staff"><datalist id="staff"><% staff.forEach(function (st) { %><option value="<%= st.name %>"><% }) %></datalist></div>
+            <div class="f"><label>Interviewer email (gets an invite)</label><input type="email" name="interviewer_email"></div>
+          </div>
+          <label class="check mb"><input type="checkbox" name="notify" value="1" checked> Email interview details to candidate</label>
+          <button class="btn">Schedule interview</button>
+        </form>
+      </details>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Offer letters</h2><% if (['selected','interview','shortlisted','offer_declined'].includes(c.status)) { %><a href="/offers/new?candidate=<%= c.id %>" class="btn btn-sm">+ Create offer</a><% } %></div>
+      <% if (!offers.length) { %><p class="muted">No offers yet.</p><% } else { %>
+      <table class="t"><tr><th>Designation</th><th class="num">CTC</th><th>Joining</th><th>Status</th><th></th></tr>
+        <% offers.forEach(function (o) { %><tr><td><%= o.designation %></td><td class="num"><%= u.money(o.ctc_annual) %></td><td><%= u.fdate(o.joining_date) %></td><td><%- u.badge(o.status) %></td>
+          <td class="right"><a href="<%= o.status === 'draft' ? '/offers/' + o.id + '/edit' : '/offers/' + o.id %>" class="btn btn-sm btn-light">Open</a></td></tr><% }) %>
+      </table><% } %>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Activity</h2>
+      <form method="post" action="/candidates/<%= c.id %>/note" class="mb"><%- csrfField %>
+        <textarea name="note" rows="2" placeholder="Add a note..." style="min-height:60px"></textarea>
+        <button class="btn btn-sm btn-light mt">Add note</button>
+      </form>
+      <ul class="timeline">
+        <% activity.forEach(function (a) { %><li><%= a.action %><div class="small muted"><%= u.fdatetime(a.created_at) %><%= a.user_name ? ' · ' + a.user_name : '' %></div></li><% }) %>
+      </ul>
+    </div>
+    <details class="box">
+      <summary>Edit candidate details</summary>
+      <form method="post" action="/candidates/<%= c.id %>/edit" enctype="multipart/form-data">
+        <%- csrfField %>
+        <%- include('_fields', { c: c, jobs: jobs }) %>
+        <button class="btn btn-sm">Save changes</button>
+      </form>
+    </details>
+    <% if (user.role === 'admin' && !employee) { %>
+      <form method="post" action="/candidates/<%= c.id %>/delete" data-confirm="Permanently delete this candidate and all related data?"><%- csrfField %><button class="btn btn-sm btn-light">Delete candidate</button></form>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/footer') %>

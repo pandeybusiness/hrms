@@ -1,0 +1,17 @@
+<%- include('../partials/public_header') %>
+<h1 style="margin-top:0">Join <%= s.company_name %></h1>
+<p class="muted">Explore our open positions and apply online.</p>
+<% if (!jobs.length) { %><div class="card empty">There are no open positions right now. Please check back later.</div><% } %>
+<% jobs.forEach(function (j) { %>
+  <a class="job-card" href="/careers/<%= j.id %>">
+    <h3 style="margin:0;color:var(--pri)"><%= j.title %></h3>
+    <div class="job-meta">
+      <% if (j.dept) { %><span>▤ <%= j.dept %></span><% } %>
+      <% if (j.location) { %><span>⌖ <%= j.location %></span><% } %>
+      <% if (j.employment_type) { %><span>◷ <%= j.employment_type %></span><% } %>
+      <% if (j.experience) { %><span>★ <%= j.experience %></span><% } %>
+      <% if (j.salary_range) { %><span>₹ <%= j.salary_range %></span><% } %>
+    </div>
+  </a>
+<% }) %>
+<%- include('../partials/public_footer') %>
