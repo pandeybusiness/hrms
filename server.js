@@ -50,7 +50,9 @@ app.use(
     resave: false,
     saveUninitialized: false,
     rolling: true,
-    store: new MySQLStore({ ...config.db, createDatabaseTable: true, clearExpired: true, expiration: 8 * 3600 * 1000 }),
+    // Uses the app's own pool; the sessions table is created by migrate(), so the store
+    // never gets stuck if MySQL was unreachable when the app started.
+    store: new MySQLStore({ createDatabaseTable: false, clearExpired: true, expiration: 8 * 3600 * 1000, endConnectionOnClose: false }, db.pool),
     cookie: { httpOnly: true, sameSite: 'lax', secure: config.env === 'production' ? 'auto' : false, maxAge: 8 * 3600 * 1000 },
   })
 );
@@ -93,7 +95,12 @@ app.use((req, res) => res.status(404).render('error', { title: 'Not found', mess
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   console.error(err);
-  res.status(500).render('error', { title: 'Something went wrong', message: config.env === 'production' ? 'An unexpected error occurred. Please try again.' : err.message });
+  const message = config.env === 'production' ? 'An unexpected error occurred. Please try again.' : err.message;
+  if (!res.locals.s) {
+    // locals middleware did not run (e.g. session/DB failure): plain fallback page
+    return res.status(500).send(`<div style="font-family:sans-serif;max-width:600px;margin:60px auto"><h2>Something went wrong</h2><p>${String(message).replace(/</g, '&lt;')}</p><p><a href="/">Try again</a></p></div>`);
+  }
+  res.status(500).render('error', { title: 'Something went wrong', message });
 });
 
 initDb().finally(() => {
