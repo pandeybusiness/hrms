@@ -13,7 +13,6 @@
       <div class="f"><label>Department</label><select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= opts.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
       <div class="f"><label>Work location</label><input type="text" name="work_location" value="<%= opts.work_location %>" placeholder="Noida, Uttar Pradesh"></div>
       <div class="f"><label>Offer valid for (days)</label><input type="number" name="expiry_days" value="<%= opts.expiry_days %>" min="1"></div>
-      <div class="f" style="grid-column:span 2"><label>OJT team target <span class="muted small">(used in ATL letters)</span></label><input type="text" name="ojt_team_target" value="<%= opts.ojt_team_target %>" placeholder="10 admissions OR ₹10,00,000 total team revenue"></div>
     </div>
     <label class="check"><input type="checkbox" name="send" value="1" <%= opts.send ? 'checked' : '' %>> Send emails now (offer letters / onboarding links). Untick to only create drafts and review them first.</label>
   </div>

@@ -1,38 +1,61 @@
 <%- include('partials/header') %>
 <%
-  const HINT = { applied: 'Review & shortlist', shortlisted: 'Schedule interview', interview: 'Record feedback', selected: 'Create offer letter', offered: 'Waiting for candidate', offer_accepted: 'Onboarding in progress', hired: 'Joined (last 60 days)' };
-  const days = function (d) { const n = Math.floor((Date.now() - new Date(String(d).replace(' ', 'T')).getTime()) / 86400000); return n <= 0 ? 'today' : n + 'd'; };
+  const LABEL = { applied: 'Applied', shortlisted: 'Shortlisted', interview: 'Interview', selected: 'Selected', offered: 'Offer Sent', offer_accepted: 'Onboarding', hired: 'Hired' };
+  const HINT = { applied: 'Review & shortlist', shortlisted: 'Schedule interview', interview: 'Take interview', selected: 'Send offer letter', offered: 'Waiting for candidate', offer_accepted: 'Documents & joining', hired: 'Joined · last 60 days' };
+  const days = function (d) { const n = Math.floor((Date.now() - new Date(String(d).replace(' ', 'T')).getTime()) / 86400000); return n <= 0 ? 'Today' : n === 1 ? '1 day' : n + ' days'; };
+  const link = function (o) { const p = Object.assign({ stage: stage, job: jobId || '', q: q || '' }, o); return '/pipeline?' + Object.keys(p).filter(function (k) { return p[k] !== '' && p[k] != null && !(k === 'stage' && p[k] === 'all'); }).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&'); };
+  const next = function (c) {
+    switch (c.status) {
+      case 'applied': return ['Review', '/candidates/' + c.id];
+      case 'shortlisted': return ['Schedule interview', '/candidates/' + c.id];
+      case 'interview': return ['Interview / feedback', '/candidates/' + c.id];
+      case 'selected': return c.offer_id && c.offer_status === 'draft' ? ['Edit & send offer', '/offers/' + c.offer_id + '/edit'] : ['Create offer', '/offers/new?candidate=' + c.id];
+      case 'offered': return ['View offer', '/offers/' + c.offer_id];
+      case 'offer_accepted': return [c.onboarding_status === 'submitted' ? 'Verify documents' : 'Onboarding', c.emp_id ? '/employees/' + c.emp_id : '/candidates/' + c.id];
+      default: return ['Open', c.emp_id ? '/employees/' + c.emp_id : '/candidates/' + c.id];
+    }
+  };
 %>
+<div class="stagebar">
+  <a href="<%= link({ stage: 'all', page: '' }) %>" class="stage <%= stage === 'all' ? 'on' : '' %>"><span class="sn"><%= total %></span><span class="sl">All active</span><span class="sh">Everyone in process</span></a>
+  <% PIPE.forEach(function (st, i) { %>
+  <a href="<%= link({ stage: st, page: '' }) %>" class="stage st-<%= st %> <%= stage === st ? 'on' : '' %>"><span class="sn"><%= counts[st] || 0 %></span><span class="sl"><%= i + 1 %>. <%= LABEL[st] %></span><span class="sh"><%= HINT[st] %></span></a>
+  <% }) %>
+</div>
 <div class="card-h mb">
   <form method="get" class="inline-form">
+    <% if (stage !== 'all') { %><input type="hidden" name="stage" value="<%= stage %>"><% } %>
+    <div class="f"><input type="search" name="q" value="<%= q %>" placeholder="Search name / email / phone" style="min-width:250px"></div>
     <div class="f"><select name="job" onchange="this.form.submit()"><option value="">All positions</option><% jobs.forEach(function (j) { %><option value="<%= j.id %>" <%= jobId == j.id ? 'selected' : '' %>><%= j.title %></option><% }) %></select></div>
+    <button class="btn btn-sm btn-light">Search</button>
   </form>
   <div class="form-actions" style="margin:0">
     <a href="/candidates/new" class="btn btn-sm">+ Add candidate</a>
     <a href="/bulk" class="btn btn-sm btn-light">⇪ Bulk add</a>
   </div>
 </div>
-<div class="kanban">
-  <% PIPE.forEach(function (st) { const list = cols[st]; %>
-  <div class="kcol kcol-<%= st %>">
-    <div class="kcol-h"><b><%= u.CANDIDATE_STATUSES[st] === 'Offer Accepted' ? 'Accepted / Onboarding' : u.CANDIDATE_STATUSES[st] %></b><span class="kcount"><%= list.length %></span><div class="small muted"><%= HINT[st] %></div></div>
-    <% list.slice(0, 60).forEach(function (c) { %>
-    <a class="kcard" href="/candidates/<%= c.id %>">
-      <div class="kname"><%= c.name %></div>
-      <div class="small muted"><%= c.offer_desig || c.job_title || '—' %></div>
-      <div class="kmeta">
-        <% if (st === 'interview' && c.next_interview) { %><span class="badge badge-blue">🗓 <%= u.fdatetime(c.next_interview) %></span><% } %>
-        <% if (st === 'selected' && c.offer_status === 'draft') { %><span class="badge badge-amber">Offer draft</span><% } %>
-        <% if (st === 'offer_accepted' && c.emp_code) { %><span class="badge badge-blue"><%= c.emp_code %></span> <span class="badge badge-<%= c.onboarding_status === 'submitted' ? 'amber' : 'gray' %>"><%= c.onboarding_status === 'submitted' ? 'Form submitted – verify' : 'Form pending' %></span><% } %>
-        <% if (st === 'hired' && c.emp_code) { %><span class="badge badge-green"><%= c.emp_code %></span><% } %>
-        <span class="small muted" title="Time in this stage"><%= days(c.moved_at) %></span>
-      </div>
-    </a>
-    <% }) %>
-    <% if (list.length > 60) { %><a class="small" href="/candidates?status=<%= st %>">+ <%= list.length - 60 %> more…</a><% } %>
-    <% if (!list.length) { %><div class="kempty">—</div><% } %>
-  </div>
-  <% }) %>
+<div class="card table-wrap">
+  <% if (!rows.length) { %><div class="empty">No candidates in this stage.</div><% } else { %>
+  <table class="t">
+    <tr><th>Candidate</th><th>Position</th><th>Stage</th><th>Details</th><th>In stage</th><th></th></tr>
+    <% rows.forEach(function (c) { const n = next(c); %><tr>
+      <td><a href="/candidates/<%= c.id %>"><b><%= c.name %></b></a><div class="small muted"><%= c.email %><%= c.phone ? ' · ' + c.phone : '' %></div></td>
+      <td><%= c.offer_desig || c.job_title || '-' %></td>
+      <td class="nowrap"><span class="stg stg-<%= c.status %>"><%= LABEL[c.status] %></span></td>
+      <td class="small">
+        <% if (c.status === 'interview') { %><%= c.next_interview ? 'Next: ' + u.fdatetime(c.next_interview) : 'No upcoming interview' %><% } %>
+        <% if (c.status === 'selected') { %><%= c.offer_status === 'draft' ? 'Offer draft ready' : 'Offer not created' %><% } %>
+        <% if (c.status === 'offered') { %>Respond by <%= u.fdate(c.offer_expiry) || '-' %><% } %>
+        <% if (c.status === 'offer_accepted') { %><%= c.emp_code || '' %> · <%= c.onboarding_status === 'submitted' ? 'Form submitted – verify' : 'Form pending' %><% } %>
+        <% if (c.status === 'hired') { %><%= c.emp_code || '' %><% } %>
+        <% if (c.status === 'applied' || c.status === 'shortlisted') { %><span class="muted"><%= c.source || '' %></span><% } %>
+      </td>
+      <td class="nowrap small muted"><%= days(c.moved_at) %></td>
+      <td class="nowrap"><a href="<%= n[1] %>" class="btn btn-sm btn-light"><%= n[0] %> →</a></td>
+    </tr><% }) %>
+  </table>
+  <% } %>
 </div>
+<% if (pages > 1) { %><div class="form-actions"><% if (page > 1) { %><a class="btn btn-sm btn-light" href="<%= link({ page: page - 1 }) %>">← Prev</a><% } %><span class="small muted">Page <%= page %> of <%= pages %> · <%= found %> candidates</span><% if (page < pages) { %><a class="btn btn-sm btn-light" href="<%= link({ page: page + 1 }) %>">Next →</a><% } %></div><% } %>
 <p class="small muted mt">Closed: <a href="/candidates?status=rejected">Rejected <%= closed.rejected %></a> · <a href="/candidates?status=offer_declined">Offer declined <%= closed.offer_declined %></a> · <a href="/candidates?status=on_hold">On hold <%= closed.on_hold %></a></p>
 <%- include('partials/footer') %>

@@ -21,14 +21,14 @@ async function form(res, offer, cand) {
   const templates = await svc.offerTemplates();
   const designations = await svc.designationList();
   const autoTpl = svc.matchTemplate(templates, offer.designation, designations);
-  res.render('offers/form', { title: offer.id ? 'Edit Offer' : 'Create Offer Letter', offer, cand, departments, templates, autoTpl, designations });
+  res.render('offers/form', { title: offer.id ? 'Edit Offer' : 'Create Offer Letter', offer, cand, departments, templates, autoTpl, designations, managers: await svc.managerList() });
 }
 
 function offerData(b, cand) {
   return {
     candidate_id: cand.id, designation: U.str(b.designation, 150), department_id: U.intOrNull(b.department_id), work_location: U.str(b.work_location, 150),
     reporting_to: U.str(b.reporting_to, 150), joining_date: U.dateOrNull(b.joining_date), ctc_annual: U.numOrNull(b.ctc_annual) || 0, expiry_date: U.dateOrNull(b.expiry_date),
-    template_id: U.intOrNull(b.template_id), candidate_address: U.str(b.candidate_address, 500) || null, ojt_team_target: U.str(b.ojt_team_target, 255) || null,
+    template_id: U.intOrNull(b.template_id), candidate_address: U.str(b.candidate_address, 500) || null,
   };
 }
 
@@ -102,16 +102,17 @@ router.get('/offers/:id', ah(async (req, res) => {
   );
   if (!offer) return res.redirect('/offers');
   const emp = await db.row('SELECT id, emp_code FROM employees WHERE candidate_id = ?', [offer.candidate_id]);
+  offer.body = svc.signedOfferBody(offer);
   res.render('offers/view', { title: `Offer – ${offer.cand_name}`, offer, emp, link: offer.token ? `${svc.baseUrl(req)}/offer/${offer.token}` : null });
 }));
 
 router.get('/offers/:id/pdf', ah(async (req, res) => {
   const o = await db.row('SELECT o.*, c.name cand_name FROM offers o JOIN candidates c ON c.id = o.candidate_id WHERE o.id = ?', [req.params.id]);
   if (!o) return res.redirect('/offers');
-  const { letterPdf, pdfFileName } = require('../pdf');
+  const p = await svc.offerPdf(o);
   res.set('Content-Type', 'application/pdf');
-  res.set('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${pdfFileName(o.cand_name)}"`);
-  res.send(await letterPdf(o.body, { title: `Offer Letter – ${o.cand_name}` }));
+  res.set('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${p.filename}"`);
+  res.send(p.buffer);
 }));
 
 router.post('/offers/:id/resend', ah(async (req, res) => {

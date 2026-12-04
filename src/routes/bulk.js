@@ -94,7 +94,6 @@ function readOpts(b) {
     department_id: U.intOrNull(b.department_id),
     work_location: U.str(b.work_location, 150),
     expiry_days: Math.max(1, parseInt(b.expiry_days, 10) || 7),
-    ojt_team_target: U.str(b.ojt_team_target, 255),
     send: !!b.send,
   };
 }
@@ -105,7 +104,7 @@ router.get('/bulk', ah(async (req, res) => {
   const salesDept = departments.find((d) => /sales|admission/i.test(d.name));
   res.render('bulk/form', {
     title: 'Bulk Add', departments, text: '',
-    opts: { mode: 'offer', salary_type: 'monthly', department_id: salesDept ? salesDept.id : null, work_location: s.default_work_location || '', expiry_days: s.offer_validity_days || 7, send: false, ojt_team_target: '' },
+    opts: { mode: 'offer', salary_type: 'monthly', department_id: salesDept ? salesDept.id : null, work_location: s.default_work_location || '', expiry_days: s.offer_validity_days || 7, send: false },
   });
 }));
 
@@ -139,7 +138,7 @@ router.post('/bulk/import', ah(async (req, res) => {
         const data = {
           candidate_id: cand.id, designation: r.designation, department_id: r.department_id, work_location: opts.work_location || null, reporting_to: null,
           joining_date: r.doj, ctc_annual: r.ctc_annual, expiry_date: U.addDays(today, opts.expiry_days), template_id: r.template ? r.template.id : null,
-          candidate_address: r.address || null, ojt_team_target: opts.ojt_team_target || null,
+          candidate_address: r.address || null,
         };
         data.body = await svc.buildOfferBody(data, cand);
         const offerId = await db.insert('offers', { ...data, status: 'draft', created_by: req.session.user.id });

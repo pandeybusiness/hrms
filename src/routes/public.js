@@ -117,16 +117,17 @@ router.get('/offer/:token', ah(async (req, res) => {
   const offer = await loadOffer(req.params.token);
   if (!offer) return res.status(404).render('public/message', { title: 'Offer not found', heading: 'Offer not found', text: 'This link is invalid or the offer was withdrawn. Please contact HR.' });
   const expired = offer.status === 'sent' && offer.expiry_date && offer.expiry_date < U.ymd();
+  offer.body = svc.signedOfferBody(offer);
   res.render('public/offer', { title: 'Offer Letter', offer, expired });
 }));
 
 router.get('/offer/:token/pdf', ah(async (req, res) => {
   const offer = await loadOffer(req.params.token);
   if (!offer || offer.status === 'withdrawn') return res.status(404).send('Offer not found');
-  const { letterPdf, pdfFileName } = require('../pdf');
+  const p = await svc.offerPdf(offer);
   res.set('Content-Type', 'application/pdf');
-  res.set('Content-Disposition', `attachment; filename="${pdfFileName(offer.cand_name)}"`);
-  res.send(await letterPdf(offer.body, { title: 'Offer Letter' }));
+  res.set('Content-Disposition', `attachment; filename="${p.filename}"`);
+  res.send(p.buffer);
 }));
 
 router.post('/offer/:token', ah(async (req, res) => {

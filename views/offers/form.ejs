@@ -7,19 +7,18 @@
   <div class="card">
     <h2>Offer details</h2>
     <div class="grid g3">
-      <div class="f"><label>Designation <span class="req">*</span></label><input list="desig-list" autocomplete="off" type="text" name="designation" value="<%= offer.designation || '' %>" required></div>
+      <div class="f"><label>Designation <span class="req">*</span></label><%- include('../partials/designation_select', { value: offer.designation, required: true }) %></div>
       <div class="f"><label>Department</label>
         <select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= offer.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
       <div class="f"><label>Annual CTC (₹) <span class="req">*</span></label><input type="number" name="ctc_annual" min="0" step="1" value="<%= offer.ctc_annual || '' %>" required></div>
       <div class="f"><label>Date of joining <span class="req">*</span></label><input type="date" name="joining_date" value="<%= offer.joining_date || '' %>" required></div>
       <div class="f"><label>Offer valid till</label><input type="date" name="expiry_date" value="<%= offer.expiry_date || '' %>"></div>
       <div class="f"><label>Work location</label><input type="text" name="work_location" value="<%= offer.work_location || '' %>"></div>
-      <div class="f"><label>Reporting to</label><input type="text" name="reporting_to" value="<%= offer.reporting_to || '' %>"></div>
+      <div class="f"><label>Reporting to</label><%- include('../partials/reporting_select', { value: offer.reporting_to }) %></div>
       <div class="f"><label>Letter template</label>
         <select name="template_id"><option value="">Auto (by designation)<%= autoTpl ? ' → ' + autoTpl.name : '' %></option>
         <% templates.forEach(function (t) { %><option value="<%= t.id %>" <%= offer.template_id == t.id ? 'selected' : '' %>><%= t.name %></option><% }) %></select></div>
       <div class="f"><label>Candidate address</label><input type="text" name="candidate_address" value="<%= offer.candidate_address || '' %>"></div>
-      <div class="f"><label>OJT team target <span class="muted small">(ATL letters)</span></label><input type="text" name="ojt_team_target" value="<%= offer.ojt_team_target || '' %>" placeholder="10 admissions OR ₹10,00,000 total team revenue"></div>
     </div>
     <p class="hint">The letter uses the template for this designation (Settings → Offer Letters). Changing the template regenerates the letter.</p>
   </div>

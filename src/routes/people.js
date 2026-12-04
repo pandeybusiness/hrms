@@ -53,7 +53,7 @@ router.get('/employees', ah(async (req, res) => {
 
 router.get('/employees/new', ah(async (req, res) => {
   const departments = await db.q('SELECT * FROM departments ORDER BY name');
-  res.render('employees/new', { title: 'Add Employee', departments, designations: await svc.designationList(), nextCode: await svc.previewEmpCode() });
+  res.render('employees/new', { title: 'Add Employee', departments, designations: await svc.designationList(), managers: await svc.managerList(), nextCode: await svc.previewEmpCode() });
 }));
 
 router.post('/employees/new', ah(async (req, res) => {
@@ -105,7 +105,7 @@ router.get('/employees/:id', ah(async (req, res) => {
   const slipPreview = salary ? await svc.computeSlip(salary, U.ymd().slice(0, 7)) : null;
   const locations = await db.q('SELECT id, name, radius_m FROM work_locations WHERE active = 1 ORDER BY name');
   res.render('employees/view', {
-    title: `${emp.full_name} (${emp.emp_code})`, emp, tab, departments, designations: await svc.designationList(), docs, salary, account, balances, leaves, checklist, CHECKLIST, photo, slipPreview, locations,
+    title: `${emp.full_name} (${emp.emp_code})`, emp, tab, departments, designations: await svc.designationList(), managers: (await svc.managerList()).filter((m) => m.id !== emp.id), docs, salary, account, balances, leaves, checklist, CHECKLIST, photo, slipPreview, locations,
     onboardingLink: emp.onboarding_token ? `${svc.baseUrl(req)}/onboard/${emp.onboarding_token}` : null,
   });
 }));

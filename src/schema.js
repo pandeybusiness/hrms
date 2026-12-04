@@ -423,6 +423,8 @@ async function migrate() {
       await db.q('INSERT INTO offer_templates (name, match_keywords, body, is_default) VALUES (?,?,?,?)', [name, kw, body, def]);
     }
   }
+  // OJT team target is now written in the template itself (no separate field)
+  await db.q("UPDATE offer_templates SET body = REPLACE(body, '{{ojt_team_target}}', '10 admissions OR ₹10,00,000 total team revenue') WHERE body LIKE '%{{ojt_team_target}}%'");
   if ((await db.val('SELECT COUNT(*) FROM designations')) === 0) {
     const dept = await db.val("SELECT id FROM departments WHERE name LIKE '%Sales%' OR name LIKE '%Admission%' ORDER BY id LIMIT 1");
     const tpl = async (like) => db.val('SELECT id FROM offer_templates WHERE name LIKE ? ORDER BY id LIMIT 1', [like]);

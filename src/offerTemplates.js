@@ -69,7 +69,7 @@ ${H('4. On-the-Job Training (OJT)')}
 <table style="border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 4px">
 <tr><th style="background:#eaf1fb;color:${NAVY};text-align:left;border:1px solid #d6dfeb;padding:7px 10px">OJT Target</th><th style="background:#eaf1fb;color:${NAVY};text-align:left;border:1px solid #d6dfeb;padding:7px 10px">Required Performance</th></tr>
 ${OJT_TABLE_ROW('Individual Target', '2 admissions OR ₹2,00,000 individual revenue within the 20-day OJT period.')}
-${OJT_TABLE_ROW('Team Target', '{{ojt_team_target}} within the 20-day OJT period.')}
+${OJT_TABLE_ROW('Team Target', '10 admissions OR ₹10,00,000 total team revenue within the 20-day OJT period.')}
 </table>
 ${H('5. Roles and Responsibilities')}
 ${list([
@@ -104,7 +104,7 @@ const BUILTIN_TEMPLATES = [
 const PLACEHOLDERS = [
   'letterhead', 'date', 'candidate_name', 'candidate_first_name', 'candidate_email', 'candidate_address', 'designation', 'department',
   'joining_date', 'work_location', 'employment_type', 'working_days', 'working_hours', 'reporting_to', 'ctc_annual', 'ctc_monthly',
-  'ctc_words', 'salary_table', 'ojt_team_target', 'expiry_date', 'company_name', 'company_name_upper', 'company_tagline',
+  'ctc_words', 'salary_table', 'expiry_date', 'company_name', 'company_name_upper', 'company_tagline',
   'company_address', 'hr_name', 'signatory_name', 'signatory_designation',
 ];
 

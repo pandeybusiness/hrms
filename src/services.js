@@ -207,10 +207,46 @@ async function sendOffer(offerId, req) {
 }
 
 /** Offer letter PDF as a nodemailer attachment (empty list if PDF generation fails, so the email still goes). */
+/** Active employees for "Reporting to" dropdowns. */
+async function managerList() {
+  return db.q("SELECT id, full_name, emp_code, designation FROM employees WHERE status IN ('active','onboarding') ORDER BY full_name");
+}
+
+/** Letter HTML; once accepted, the candidate's e-signature, date/time and IP are stamped on it. */
+function signedOfferBody(o) {
+  let body = String(o.body || '');
+  if (o.status !== 'accepted' || !o.signature_name) return body;
+  const name = U.esc(o.signature_name);
+  const t = String(o.responded_at || '');
+  const hh = parseInt(t.slice(11, 13), 10) || 0;
+  const dmyWhen = `${dmy(t.slice(0, 10))}, ${String(hh % 12 || 12).padStart(2, '0')}:${t.slice(14, 16)} ${hh < 12 ? 'AM' : 'PM'}`;
+  const i = body.search(/Candidate Signature/i);
+  if (i >= 0) {
+    const tail = body.slice(i)
+      .replace(/(Candidate Signature:?\s*(?:<\/strong>|<\/b>)?\s*)_{4,}/i, `$1&nbsp;<strong>${name}</strong> (e-signed)`)
+      .replace(/(Date:?\s*(?:<\/strong>|<\/b>)?\s*)_{4,}/i, `$1${dmyWhen} IST`);
+    body = body.slice(0, i) + tail;
+  }
+  const row = (l, v) => `<tr><td style="border:1px solid #b7dfc4;padding:5px 9px;width:32%;color:#166534">${l}</td><td style="border:1px solid #b7dfc4;padding:5px 9px"><strong>${v}</strong></td></tr>`;
+  return `${body}<h3 style="color:#166534;font-size:14px;margin:16px 0 6px">Digital Acceptance Record</h3>
+<table style="border-collapse:collapse;width:100%;font-size:12px;background:#f0fdf4">
+${row('Status', 'ACCEPTED ONLINE')}${row('Accepted by (e-signature)', name)}${row('Date &amp; time', `${dmyWhen} (IST)`)}${row('IP address', U.esc(o.response_ip || '-'))}${row('Offer reference', `OFR-${String(o.id).padStart(5, '0')}`)}
+</table>
+<p style="font-size:11px;color:#6b7280">This letter was accepted electronically by the candidate by typing their full name as signature on the secure offer link.</p>`;
+}
+
+/** {filename, buffer} – signed copy once the offer is accepted. */
+async function offerPdf(o) {
+  const { letterPdf, pdfFileName } = require('./pdf');
+  const signed = o.status === 'accepted' && o.signature_name;
+  const buffer = await letterPdf(signedOfferBody(o), { title: `${signed ? 'Signed ' : ''}Offer Letter – ${o.cand_name}` });
+  return { filename: pdfFileName(o.cand_name, signed ? 'Signed_Offer_Letter' : 'Offer_Letter'), buffer };
+}
+
 async function offerAttachment(o) {
   try {
-    const { letterPdf, pdfFileName } = require('./pdf');
-    return [{ filename: pdfFileName(o.cand_name), content: await letterPdf(o.body, { title: `Offer Letter – ${o.cand_name}` }), contentType: 'application/pdf' }];
+    const p = await offerPdf(o);
+    return [{ filename: p.filename, content: p.buffer, contentType: 'application/pdf' }];
   } catch (e) {
     console.error('Offer PDF failed:', e.message);
     return [];
@@ -270,12 +306,14 @@ async function acceptOffer(offer, { signature, remarks, ip }, req) {
   }
 
   const base = baseUrl(req);
+  const signed = await db.row('SELECT o.*, c.name cand_name FROM offers o JOIN candidates c ON c.id = o.candidate_id WHERE o.id = ?', [offer.id]);
+  const attachments = await offerAttachment(signed);
   mailer.queueTemplate('offer_accepted_candidate', cand.email, {
     candidate_name: cand.name,
     emp_code: emp.emp_code,
     joining_date: U.fdate(emp.date_of_joining),
     onboarding_link: `${base}/onboard/${emp.onboarding_token}`,
-  });
+  }, { attachments });
   mailer.queueTemplate('hr_offer_response', await mailer.hrRecipients(), {
     candidate_name: cand.name,
     designation: offer.designation,
@@ -283,7 +321,7 @@ async function acceptOffer(offer, { signature, remarks, ip }, req) {
     remarks: remarks || '-',
     extra: `Employee ID ${emp.emp_code} has been generated and the onboarding form was sent to the candidate.`,
     link: `${base}/employees/${emp.id}`,
-  });
+  }, { attachments });
   return emp;
 }
 
@@ -545,7 +583,7 @@ async function generateRun(run, { refreshLop = true } = {}) {
 }
 
 module.exports = {
-  baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, designationList, normName, resolveTemplate, sendOffer, offerEmailVars, offerAttachment, saveSalaryFromCtc,
+  baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, designationList, normName, resolveTemplate, sendOffer, offerEmailVars, offerAttachment, saveSalaryFromCtc, managerList, offerPdf, signedOfferBody,
   sendOnboardingLink, activateEmployee, leaveDays, leaveBalances, markLeaveAttendance, autoLop, computeSlip, generateRun, weeklyOffs,
   punch, punchRules, nearest,
 };

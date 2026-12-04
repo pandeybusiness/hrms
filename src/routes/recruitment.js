@@ -246,27 +246,38 @@ const PIPE = ['applied', 'shortlisted', 'interview', 'selected', 'offered', 'off
 
 router.get('/pipeline', ah(async (req, res) => {
   const jobId = U.intOrNull(req.query.job);
+  const stage = PIPE.includes(req.query.stage) ? req.query.stage : 'all';
+  const q = U.str(req.query.q, 100);
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const PER = 50;
+  const hiredWindow = "(c.status <> 'hired' OR COALESCE(c.updated_at, c.created_at) >= NOW() - INTERVAL 60 DAY)";
+  const jobSql = jobId ? ' AND c.job_id = ?' : '';
+  const jobArg = jobId ? [jobId] : [];
+  const countRows = await db.q(`SELECT c.status, COUNT(*) n FROM candidates c WHERE ${hiredWindow}${jobSql} GROUP BY c.status`, jobArg);
+  const counts = {};
+  countRows.forEach((r) => { counts[r.status] = Number(r.n); });
+  const total = PIPE.reduce((a, k) => a + (counts[k] || 0), 0);
+  const where = [hiredWindow, stage === 'all' ? `c.status IN (${PIPE.map(() => '?').join(',')})` : 'c.status = ?'];
+  const args = stage === 'all' ? [...PIPE] : [stage];
+  if (jobId) { where.push('c.job_id = ?'); args.push(jobId); }
+  if (q) { where.push('(c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ?)'); args.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+  const found = Number(await db.val(`SELECT COUNT(*) FROM candidates c WHERE ${where.join(' AND ')}`, args));
   const rows = await db.q(
-    `SELECT c.id, c.name, c.email, c.status, c.source, c.created_at, COALESCE(c.updated_at, c.created_at) moved_at, j.title job_title,
+    `SELECT c.id, c.name, c.email, c.phone, c.status, c.source, COALESCE(c.updated_at, c.created_at) moved_at, j.title job_title,
        (SELECT o.designation FROM offers o WHERE o.candidate_id = c.id ORDER BY o.id DESC LIMIT 1) offer_desig,
        (SELECT o.status FROM offers o WHERE o.candidate_id = c.id ORDER BY o.id DESC LIMIT 1) offer_status,
        (SELECT o.id FROM offers o WHERE o.candidate_id = c.id ORDER BY o.id DESC LIMIT 1) offer_id,
+       (SELECT o.expiry_date FROM offers o WHERE o.candidate_id = c.id ORDER BY o.id DESC LIMIT 1) offer_expiry,
        (SELECT MIN(i.scheduled_at) FROM interviews i WHERE i.candidate_id = c.id AND i.status = 'scheduled' AND i.scheduled_at >= NOW()) next_interview,
        e.id emp_id, e.emp_code, e.onboarding_status
      FROM candidates c LEFT JOIN jobs j ON j.id = c.job_id LEFT JOIN employees e ON e.candidate_id = c.id
-     WHERE (c.status <> 'hired' OR COALESCE(c.updated_at, c.created_at) >= NOW() - INTERVAL 60 DAY) ${jobId ? 'AND c.job_id = ?' : ''}
-     ORDER BY moved_at DESC LIMIT 1000`,
-    jobId ? [jobId] : []
+     WHERE ${where.join(' AND ')}
+     ORDER BY FIELD(c.status, ${PIPE.map(() => '?').join(',')}), moved_at DESC LIMIT ${PER} OFFSET ${(page - 1) * PER}`,
+    [...args, ...PIPE]
   );
-  const cols = {};
-  PIPE.forEach((k) => { cols[k] = []; });
-  const closed = { rejected: 0, offer_declined: 0, on_hold: 0 };
-  for (const r of rows) {
-    if (cols[r.status]) cols[r.status].push(r);
-    else if (r.status in closed) closed[r.status]++;
-  }
+  const closed = { rejected: counts.rejected || 0, offer_declined: counts.offer_declined || 0, on_hold: counts.on_hold || 0 };
   const jobs = await db.q("SELECT id, title FROM jobs ORDER BY status = 'open' DESC, title");
-  res.render('pipeline', { title: 'Hiring Pipeline', cols, PIPE, closed, jobs, jobId });
+  res.render('pipeline', { title: 'Hiring Pipeline', rows, counts, total, found, page, pages: Math.max(1, Math.ceil(found / PER)), stage, q, PIPE, closed, jobs, jobId });
 }));
 
 module.exports = router;

@@ -1,0 +1,6 @@
+<% var rv = locals.value || ''; var ml = locals.managers || []; var rIn = ml.some(function (m) { return m.full_name === rv; }); %>
+<select name="reporting_to">
+  <option value="">— Select employee —</option>
+  <% ml.forEach(function (m) { %><option value="<%= m.full_name %>" <%= m.full_name === rv ? 'selected' : '' %>><%= m.full_name %><%= m.designation ? ' · ' + m.designation : '' %> (<%= m.emp_code %>)</option><% }) %>
+  <% if (rv && !rIn) { %><option value="<%= rv %>" selected><%= rv %></option><% } %>
+</select>

@@ -6,14 +6,14 @@ const { esc, renderTpl, isEmail } = require('./util');
 
 const NAVY = '#1f3b63';
 const BTN = (href, text) =>
-  `<table cellpadding="0" cellspacing="0" style="margin:18px 0"><tr><td style="background:${NAVY};border-radius:5px"><a href="${href}" style="display:inline-block;padding:10px 20px;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none">${text}</a></td></tr></table>`;
-/** Compact two-column details box. rows = [[label, value], ...] */
+  `<table cellpadding="0" cellspacing="0" style="margin:14px 0 16px"><tr><td style="background:${NAVY};border-radius:4px"><a href="${href}" style="display:inline-block;padding:8px 16px;color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;font-family:Arial,Helvetica,sans-serif">${text}</a></td></tr></table>`;
+/** Simple label / value lines, like a hand-written email. rows = [[label, value], ...] */
 const INFO = (rows) =>
-  `<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:12px 0 14px;font-size:13.5px;border:1px solid #e3e8ef;border-radius:6px">${rows
-    .map(([l, v], i) => `<tr><td style="padding:8px 12px;color:#6b7280;width:38%;${i ? 'border-top:1px solid #eef1f5;' : ''}">${l}</td><td style="padding:8px 12px;color:#111827;font-weight:600;${i ? 'border-top:1px solid #eef1f5;' : ''}">${v}</td></tr>`)
+  `<table cellpadding="0" cellspacing="0" style="margin:6px 0 12px;font-size:13px;line-height:1.5">${rows
+    .map(([l, v]) => `<tr><td style="padding:2px 14px 2px 0;color:#6b7280;white-space:nowrap;vertical-align:top">${l}</td><td style="padding:2px 0;color:#222222"><b>${v}</b></td></tr>`)
     .join('')}</table>`;
-const SIGN = '<p style="margin-top:20px">Warm regards,<br><strong>{{hr_name}}</strong><br><span style="color:#6b7280">{{company_name}}</span></p>';
-const SMALL = (t) => `<p style="font-size:12.5px;color:#6b7280">${t}</p>`;
+const SIGN = '<p style="margin:18px 0 0">Regards,<br>{{hr_name}}<br>{{company_name}}</p>';
+const SMALL = (t) => `<p style="font-size:11.5px;color:#8a8a8a;margin-top:18px">${t}</p>`;
 
 /** Default email templates. Subject/body can be overridden in Settings → Email Templates. */
 const TEMPLATES = {
@@ -126,21 +126,16 @@ async function layout(inner) {
   let logoUrl = s.company_logo_url || '';
   const appBase = require('./config').appUrl || settings.runtimeBaseUrl || '';
   if (logoUrl.startsWith('/')) logoUrl = appBase ? appBase + logoUrl : '';
-  const logo = logoUrl
-    ? `<img src="${esc(logoUrl)}" alt="${esc(s.company_name)}" style="max-height:54px;max-width:220px;border:0">`
-    : `<span style="font-size:17px;font-weight:700;color:${NAVY}">${esc(s.company_name)}</span>`;
-  const addr = [s.company_address, s.company_website].filter(Boolean).map(esc).join(' &middot; ');
+  const logo = logoUrl ? `<img src="${esc(logoUrl)}" alt="${esc(s.company_name)}" style="max-height:40px;max-width:170px;border:0;display:block">` : '';
+  const addr = [s.company_address, s.company_website].filter(Boolean).map(esc).join(' | ');
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f4f6f9;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151;-webkit-text-size-adjust:100%">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;padding:24px 10px"><tr><td align="center">
-<table width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #e5e9f0;border-top:3px solid ${NAVY};border-radius:6px">
-<tr><td style="padding:18px 28px 14px;border-bottom:1px solid #eef1f5">${logo}</td></tr>
-<tr><td style="padding:22px 28px 10px;font-size:14px;line-height:1.6;color:#374151">${inner}</td></tr>
-</table>
-<table width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px"><tr><td style="padding:14px 28px;font-size:11.5px;line-height:1.6;color:#8a94a3;text-align:center">
-<strong style="color:#6b7280">${esc(s.company_name)}</strong>${addr ? '<br>' + addr : ''}${appBase ? `<br>Mark attendance, apply for leave &amp; view payslips on your phone &ndash; <a href="${esc(appBase)}/install" style="color:${NAVY};text-decoration:underline">get the ${esc(s.company_name)} app</a>` : ''}
-</td></tr></table>
-</td></tr></table></body></html>`;
+<body style="margin:0;padding:0;background:#ffffff">
+<div style="max-width:600px;padding:16px 18px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:13.5px;line-height:1.55;color:#222222">
+${inner}
+<div style="margin-top:20px;padding-top:12px;border-top:1px solid #e5e5e5;font-size:11.5px;line-height:1.5;color:#8a8a8a">
+${logo ? `<div style="margin-bottom:6px">${logo}</div>` : `<b style="color:#555">${esc(s.company_name)}</b><br>`}${addr ? addr + '<br>' : ''}${appBase ? `HR app for attendance, leave &amp; payslips: <a href="${esc(appBase)}/install" style="color:${NAVY}">${esc(appBase.replace(/^https?:\/\//, ''))}/install</a>` : ''}
+</div>
+</div></body></html>`;
 }
 
 let transport = null;

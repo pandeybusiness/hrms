@@ -1,11 +1,12 @@
-<datalist id="desig-list"><% (locals.designations || []).forEach(function (g) { %><option value="<%= g.name %>"><% }) %></datalist>
 <script>
+// Designation dropdown (from Settings → Designations) + reporting-to list; picking a designation fills its department.
 (function () {
-  var map = <%- JSON.stringify((locals.designations || []).map(function (g) { return [g.name.toLowerCase(), g.department_id]; })).replace(/</g, '\u003c') %>;
-  document.querySelectorAll('input[list=desig-list]').forEach(function (inp) {
-    inp.addEventListener('change', function () {
-      var dep = inp.form && inp.form.querySelector('[name=department_id]');
-      map.forEach(function (m) { if (m[0] === inp.value.trim().toLowerCase() && m[1] && dep && !dep.value) dep.value = String(m[1]); });
+  var map = <%- JSON.stringify((locals.designations || []).map(function (g) { return [g.name, g.department_id]; })).replace(/</g, '<') %>;
+  document.querySelectorAll('select[data-desig]').forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      if (sel.value === '__new') { window.open('/designations', '_blank'); sel.value = ''; return; }
+      var dep = sel.form && sel.form.querySelector('[name=department_id]');
+      map.forEach(function (m) { if (m[0] === sel.value && m[1] && dep) dep.value = String(m[1]); });
     });
   });
 })();

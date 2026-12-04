@@ -25,8 +25,8 @@
     <div class="grid g3">
       <div class="f"><label>Full name</label><input type="text" name="full_name" value="<%= emp.full_name %>" required></div>
       <div class="f"><label>Department</label><select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= emp.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
-      <div class="f"><label>Designation</label><input list="desig-list" autocomplete="off" type="text" name="designation" value="<%= emp.designation || '' %>"></div>
-      <div class="f"><label>Reporting to</label><input type="text" name="reporting_to" value="<%= emp.reporting_to || '' %>"></div>
+      <div class="f"><label>Designation</label><%- include('../partials/designation_select', { value: emp.designation }) %></div>
+      <div class="f"><label>Reporting to</label><%- include('../partials/reporting_select', { value: emp.reporting_to }) %></div>
       <div class="f"><label>Employment type</label><select name="employment_type"><% ['Full-time','Part-time','Contract','Internship'].forEach(function (t) { %><option <%= emp.employment_type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></div>
       <div class="f"><label>Work location</label><input type="text" name="work_location" value="<%= emp.work_location || '' %>"></div>
       <div class="f"><label>Date of joining</label><input type="date" name="date_of_joining" value="<%= emp.date_of_joining || '' %>"></div>

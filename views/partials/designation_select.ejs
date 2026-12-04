@@ -1,0 +1,7 @@
+<% var dv = locals.value || ''; var dl = locals.designations || []; var inList = dl.some(function (g) { return g.name === dv; }); %>
+<select name="designation" data-desig <%= locals.required ? 'required' : '' %>>
+  <option value="">— Select designation —</option>
+  <% dl.forEach(function (g) { %><option value="<%= g.name %>" <%= g.name === dv ? 'selected' : '' %>><%= g.name %></option><% }) %>
+  <% if (dv && !inList) { %><option value="<%= dv %>" selected><%= dv %></option><% } %>
+  <% if (locals.isStaff) { %><option value="__new">+ Add new designation…</option><% } %>
+</select>
