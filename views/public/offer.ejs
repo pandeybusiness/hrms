@@ -1,35 +1,57 @@
 <%- include('../partials/public_header') %>
-<% if (offer.status === 'accepted') { %><div class="alert alert-success no-print">You accepted this offer on <%= u.fdatetime(offer.responded_at) %>. Welcome aboard! Check your email for the onboarding form.</div><% } %>
+<% const ownHead = String(offer.body || '').indexOf('border-bottom:2px solid #2b6cb0') >= 0; const open = offer.status === 'sent' && !expired; %>
+<% if (offer.status === 'accepted') { %><div class="alert alert-success no-print">✔ You accepted this offer on <%= u.fdatetime(offer.responded_at) %>. Welcome aboard! Check your email for the onboarding form.</div><% } %>
 <% if (offer.status === 'declined') { %><div class="alert alert-info no-print">You declined this offer on <%= u.fdatetime(offer.responded_at) %>.</div><% } %>
 <% if (offer.status === 'withdrawn') { %><div class="alert alert-warning no-print">This offer has been withdrawn. Please contact HR.</div><% } %>
 <% if (expired) { %><div class="alert alert-warning no-print">This offer expired on <%= u.fdate(offer.expiry_date) %>. Please contact HR.</div><% } %>
 
-<div class="no-print right mb"><button class="btn btn-light" onclick="window.print()">🖨 Print / Save as PDF</button></div>
+<% if (open) { %>
+<div class="card no-print offer-steps">
+  <h2>👋 Hi <%= offer.cand_name %>, here is your offer letter</h2>
+  <ol>
+    <li><b>Read the complete offer letter</b> below.</li>
+    <li><b>Scroll down to the end of this page.</b></li>
+    <li>Type your full name as signature and click <b>“Accept Offer”</b>.</li>
+  </ol>
+  <% if (offer.expiry_date) { %><p class="small muted">Please respond before <b><%= u.fdate(offer.expiry_date) %></b>.</p><% } %>
+  <div class="form-actions">
+    <a href="#respond" class="btn btn-green">⬇ Go to Accept button</a>
+    <a href="/offer/<%= offer.token %>/pdf" class="btn btn-light">📄 Download PDF</a>
+  </div>
+</div>
+<% } else { %>
+<div class="no-print right mb"><a href="/offer/<%= offer.token %>/pdf" class="btn btn-light">📄 Download PDF</a></div>
+<% } %>
+
 <div class="paper">
-  <div class="lh">
+  <% if (!ownHead) { %><div class="lh">
     <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt=""><% } else { %><h2><%= s.company_name %></h2><% } %>
     <div class="right small muted"><%= s.company_address %><br><%= s.company_website %></div>
-  </div>
+  </div><% } %>
   <%- offer.body %>
   <% if (offer.status === 'accepted') { %><hr><p><b>Accepted by:</b> <%= offer.signature_name %> on <%= u.fdatetime(offer.responded_at) %></p><% } %>
 </div>
 
-<% if (offer.status === 'sent' && !expired) { %>
-<div class="grid g2 mt no-print">
-  <form method="post" class="card" style="border-color:#a7f3d0">
-    <%- csrfField %>
-    <h2>✔ Accept offer</h2>
-    <div class="f"><label>Type your full name as digital signature <span class="req">*</span></label><input type="text" name="signature" required placeholder="<%= offer.cand_name %>"></div>
-    <div class="f"><label>Remarks (optional)</label><input type="text" name="remarks"></div>
-    <label class="check mb"><input type="checkbox" name="agree" value="1" required> I have read and accept the terms of this offer.</label>
-    <button class="btn btn-green" name="action" value="accept">Accept offer</button>
-  </form>
-  <form method="post" class="card" data-confirm="Are you sure you want to decline this offer?">
-    <%- csrfField %>
-    <h2>Decline offer</h2>
-    <div class="f"><label>Reason (optional)</label><textarea name="remarks" rows="3"></textarea></div>
-    <button class="btn btn-light" name="action" value="decline">Decline offer</button>
-  </form>
+<% if (open) { %>
+<div id="respond" class="no-print" style="scroll-margin-top:20px">
+  <div class="alert alert-info mt">You have reached the end of the offer letter. Please accept or decline below.</div>
+  <div class="grid g2">
+    <form method="post" class="card" style="border:2px solid #34d399">
+      <%- csrfField %>
+      <h2>✔ Accept Offer</h2>
+      <div class="f"><label>Type your full name as digital signature <span class="req">*</span></label><input type="text" name="signature" required placeholder="<%= offer.cand_name %>"></div>
+      <div class="f"><label>Remarks (optional)</label><input type="text" name="remarks"></div>
+      <label class="check mb"><input type="checkbox" name="agree" value="1" required> I have read the complete offer letter and accept its terms.</label>
+      <button class="btn btn-green btn-lg" name="action" value="accept" style="width:100%;font-size:17px;padding:14px">✔ Accept Offer</button>
+    </form>
+    <form method="post" class="card" data-confirm="Are you sure you want to decline this offer?">
+      <%- csrfField %>
+      <h2>Decline offer</h2>
+      <div class="f"><label>Reason (optional)</label><textarea name="remarks" rows="3"></textarea></div>
+      <button class="btn btn-light" name="action" value="decline">Decline offer</button>
+    </form>
+  </div>
 </div>
+<a href="#respond" class="no-print float-accept">⬇ Accept Offer</a>
 <% } %>
 <%- include('../partials/public_footer') %>

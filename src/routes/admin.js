@@ -147,6 +147,11 @@ router.post('/settings/logo', adminOnly, upload, ah(async (req, res) => {
   else if (!f || !/\.(png|jpe?g|webp)$/i.test(f.originalname)) flash(req, 'error', 'Upload a PNG, JPG or WEBP image.');
   else if (f.size > 1024 * 1024) flash(req, 'error', 'Logo must be under 1 MB.');
   else {
+    // Crop empty borders so the logo looks big and sharp in the app, letters and emails
+    try {
+      const t = await require('../image').trimLogo(f.buffer);
+      f.buffer = t.buffer; f.size = t.buffer.length; f.mimetype = 'image/png'; f.originalname = f.originalname.replace(/.[a-z]+$/i, '') + '.png';
+    } catch (e) { console.error('logo trim failed', e.message); }
     await db.q("DELETE FROM files WHERE owner_type = 'company' AND doc_type = 'logo'");
     const id = await saveFile(f, 'company', 0, 'logo', 'admin');
     await settings.set('company_logo_url', `/logo?v=${id}`);

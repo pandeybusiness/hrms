@@ -20,13 +20,13 @@
   <% } else if (offer.status === 'declined') { %>
     <div class="alert alert-error">Declined on <%= u.fdatetime(offer.responded_at) %>. Reason: <%= offer.response_remarks || '—' %></div>
   <% } %>
-  <button class="btn btn-light" onclick="window.print()">🖨 Print / Save as PDF</button>
+  <div class="form-actions"><a href="/offers/<%= offer.id %>/pdf" target="_blank" class="btn btn-light">📄 View PDF</a><a href="/offers/<%= offer.id %>/pdf?download=1" class="btn btn-light">⬇ Download PDF</a><% if (offer.status === 'draft') { %><a href="/offers/<%= offer.id %>/edit" class="btn">✎ Edit &amp; send</a><% } %></div>
 </div>
 <div class="paper">
-  <div class="lh">
+  <% if (String(offer.body || '').indexOf('border-bottom:2px solid #2b6cb0') < 0) { %><div class="lh">
     <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt=""><% } else { %><h2><%= s.company_name %></h2><% } %>
     <div class="right small muted"><%= s.company_address %><br><%= s.company_website %></div>
-  </div>
+  </div><% } %>
   <%- offer.body %>
   <% if (offer.status === 'accepted') { %>
     <hr><p><b>Accepted by candidate:</b> <%= offer.signature_name %> on <%= u.fdatetime(offer.responded_at) %></p>

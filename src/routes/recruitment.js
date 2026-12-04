@@ -240,4 +240,33 @@ router.get('/interviews', ah(async (req, res) => {
   res.render('interviews/list', { title: 'Interviews', interviews, when });
 }));
 
+/* ================= PIPELINE (kanban) ================= */
+
+const PIPE = ['applied', 'shortlisted', 'interview', 'selected', 'offered', 'offer_accepted', 'hired'];
+
+router.get('/pipeline', ah(async (req, res) => {
+  const jobId = U.intOrNull(req.query.job);
+  const rows = await db.q(
+    `SELECT c.id, c.name, c.email, c.status, c.source, c.created_at, COALESCE(c.updated_at, c.created_at) moved_at, j.title job_title,
+       (SELECT o.designation FROM offers o WHERE o.candidate_id = c.id ORDER BY o.id DESC LIMIT 1) offer_desig,
+       (SELECT o.status FROM offers o WHERE o.candidate_id = c.id ORDER BY o.id DESC LIMIT 1) offer_status,
+       (SELECT o.id FROM offers o WHERE o.candidate_id = c.id ORDER BY o.id DESC LIMIT 1) offer_id,
+       (SELECT MIN(i.scheduled_at) FROM interviews i WHERE i.candidate_id = c.id AND i.status = 'scheduled' AND i.scheduled_at >= NOW()) next_interview,
+       e.id emp_id, e.emp_code, e.onboarding_status
+     FROM candidates c LEFT JOIN jobs j ON j.id = c.job_id LEFT JOIN employees e ON e.candidate_id = c.id
+     WHERE (c.status <> 'hired' OR COALESCE(c.updated_at, c.created_at) >= NOW() - INTERVAL 60 DAY) ${jobId ? 'AND c.job_id = ?' : ''}
+     ORDER BY moved_at DESC LIMIT 1000`,
+    jobId ? [jobId] : []
+  );
+  const cols = {};
+  PIPE.forEach((k) => { cols[k] = []; });
+  const closed = { rejected: 0, offer_declined: 0, on_hold: 0 };
+  for (const r of rows) {
+    if (cols[r.status]) cols[r.status].push(r);
+    else if (r.status in closed) closed[r.status]++;
+  }
+  const jobs = await db.q("SELECT id, title FROM jobs ORDER BY status = 'open' DESC, title");
+  res.render('pipeline', { title: 'Hiring Pipeline', cols, PIPE, closed, jobs, jobId });
+}));
+
 module.exports = router;

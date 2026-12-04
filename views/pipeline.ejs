@@ -1,0 +1,38 @@
+<%- include('partials/header') %>
+<%
+  const HINT = { applied: 'Review & shortlist', shortlisted: 'Schedule interview', interview: 'Record feedback', selected: 'Create offer letter', offered: 'Waiting for candidate', offer_accepted: 'Onboarding in progress', hired: 'Joined (last 60 days)' };
+  const days = function (d) { const n = Math.floor((Date.now() - new Date(String(d).replace(' ', 'T')).getTime()) / 86400000); return n <= 0 ? 'today' : n + 'd'; };
+%>
+<div class="card-h mb">
+  <form method="get" class="inline-form">
+    <div class="f"><select name="job" onchange="this.form.submit()"><option value="">All positions</option><% jobs.forEach(function (j) { %><option value="<%= j.id %>" <%= jobId == j.id ? 'selected' : '' %>><%= j.title %></option><% }) %></select></div>
+  </form>
+  <div class="form-actions" style="margin:0">
+    <a href="/candidates/new" class="btn btn-sm">+ Add candidate</a>
+    <a href="/bulk" class="btn btn-sm btn-light">⇪ Bulk add</a>
+  </div>
+</div>
+<div class="kanban">
+  <% PIPE.forEach(function (st) { const list = cols[st]; %>
+  <div class="kcol kcol-<%= st %>">
+    <div class="kcol-h"><b><%= u.CANDIDATE_STATUSES[st] === 'Offer Accepted' ? 'Accepted / Onboarding' : u.CANDIDATE_STATUSES[st] %></b><span class="kcount"><%= list.length %></span><div class="small muted"><%= HINT[st] %></div></div>
+    <% list.slice(0, 60).forEach(function (c) { %>
+    <a class="kcard" href="/candidates/<%= c.id %>">
+      <div class="kname"><%= c.name %></div>
+      <div class="small muted"><%= c.offer_desig || c.job_title || '—' %></div>
+      <div class="kmeta">
+        <% if (st === 'interview' && c.next_interview) { %><span class="badge badge-blue">🗓 <%= u.fdatetime(c.next_interview) %></span><% } %>
+        <% if (st === 'selected' && c.offer_status === 'draft') { %><span class="badge badge-amber">Offer draft</span><% } %>
+        <% if (st === 'offer_accepted' && c.emp_code) { %><span class="badge badge-blue"><%= c.emp_code %></span> <span class="badge badge-<%= c.onboarding_status === 'submitted' ? 'amber' : 'gray' %>"><%= c.onboarding_status === 'submitted' ? 'Form submitted – verify' : 'Form pending' %></span><% } %>
+        <% if (st === 'hired' && c.emp_code) { %><span class="badge badge-green"><%= c.emp_code %></span><% } %>
+        <span class="small muted" title="Time in this stage"><%= days(c.moved_at) %></span>
+      </div>
+    </a>
+    <% }) %>
+    <% if (list.length > 60) { %><a class="small" href="/candidates?status=<%= st %>">+ <%= list.length - 60 %> more…</a><% } %>
+    <% if (!list.length) { %><div class="kempty">—</div><% } %>
+  </div>
+  <% }) %>
+</div>
+<p class="small muted mt">Closed: <a href="/candidates?status=rejected">Rejected <%= closed.rejected %></a> · <a href="/candidates?status=offer_declined">Offer declined <%= closed.offer_declined %></a> · <a href="/candidates?status=on_hold">On hold <%= closed.on_hold %></a></p>
+<%- include('partials/footer') %>

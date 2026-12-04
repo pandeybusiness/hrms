@@ -34,3 +34,15 @@ document.addEventListener('submit', function (e) {
 function setAll(v) {
   document.querySelectorAll('select.att-st').forEach(function (s) { s.value = v; });
 }
+
+// Sidebar groups: remember which ones are open
+(function () {
+  var KEY = 'navOpen';
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+  document.querySelectorAll('.nav-g').forEach(function (d) {
+    var k = d.getAttribute('data-key');
+    if (!d.hasAttribute('data-active') && saved[k]) d.open = true;
+    d.addEventListener('toggle', function () { saved[k] = d.open; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} });
+  });
+})();

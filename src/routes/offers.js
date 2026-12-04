@@ -105,10 +105,19 @@ router.get('/offers/:id', ah(async (req, res) => {
   res.render('offers/view', { title: `Offer – ${offer.cand_name}`, offer, emp, link: offer.token ? `${svc.baseUrl(req)}/offer/${offer.token}` : null });
 }));
 
+router.get('/offers/:id/pdf', ah(async (req, res) => {
+  const o = await db.row('SELECT o.*, c.name cand_name FROM offers o JOIN candidates c ON c.id = o.candidate_id WHERE o.id = ?', [req.params.id]);
+  if (!o) return res.redirect('/offers');
+  const { letterPdf, pdfFileName } = require('../pdf');
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${pdfFileName(o.cand_name)}"`);
+  res.send(await letterPdf(o.body, { title: `Offer Letter – ${o.cand_name}` }));
+}));
+
 router.post('/offers/:id/resend', ah(async (req, res) => {
   const o = await db.row('SELECT o.*, c.name cand_name, c.email cand_email FROM offers o JOIN candidates c ON c.id = o.candidate_id WHERE o.id = ?', [req.params.id]);
   if (o && o.status === 'sent') {
-    const r = await mailer.sendTemplate('offer_letter', o.cand_email, svc.offerEmailVars(o, `${svc.baseUrl(req)}/offer/${o.token}`));
+    const r = await mailer.sendTemplate('offer_letter', o.cand_email, svc.offerEmailVars(o, `${svc.baseUrl(req)}/offer/${o.token}`), { attachments: await svc.offerAttachment(o) });
     flash(req, r.ok ? 'success' : 'error', r.ok ? 'Offer email re-sent.' : `Email failed: ${r.error}`);
   }
   res.redirect(`/offers/${req.params.id}`);

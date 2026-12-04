@@ -24,10 +24,28 @@
     <p class="hint">The letter uses the template for this designation (Settings → Offer Letters). Changing the template regenerates the letter.</p>
   </div>
   <div class="card">
-    <div class="card-h"><h2>Offer letter content</h2><button class="btn btn-sm btn-light" name="action" value="regen" data-confirm="Regenerate the letter from the template? Manual edits will be lost.">↻ Regenerate from template</button></div>
+    <div class="card-h"><h2>Offer letter content</h2><button class="btn btn-sm btn-light" name="action" value="regen" data-confirm="Regenerate the letter from the template? Your manual edits will be lost.">↻ Regenerate from template</button></div>
     <% if (offer.body) { %>
-      <div class="paper mb" style="max-height:480px;overflow:auto"><%- offer.body %></div>
-      <details class="box"><summary>Edit letter HTML</summary><textarea name="body" class="code"><%= offer.body %></textarea></details>
+      <p class="small muted">✎ <b>Click anywhere in the letter below and type to change it</b> (like Word). Use the toolbar for bold / lists. Then <b>Save draft</b>, check the PDF, and send.</p>
+      <div class="editor-bar">
+        <button type="button" class="btn btn-sm btn-light" data-cmd="bold"><b>B</b></button>
+        <button type="button" class="btn btn-sm btn-light" data-cmd="italic"><i>I</i></button>
+        <button type="button" class="btn btn-sm btn-light" data-cmd="underline"><u>U</u></button>
+        <button type="button" class="btn btn-sm btn-light" data-cmd="insertUnorderedList">• List</button>
+        <button type="button" class="btn btn-sm btn-light" data-cmd="undo">↶ Undo</button>
+        <% if (offer.id) { %><a href="/offers/<%= offer.id %>/pdf" target="_blank" class="btn btn-sm btn-light">📄 View saved PDF</a><% } %>
+      </div>
+      <div class="paper mb letter-edit" id="letterEdit" contenteditable="true"><%- offer.body %></div>
+      <details class="box"><summary>Advanced: edit HTML source</summary><textarea name="body" id="letterHtml" class="code"><%= offer.body %></textarea></details>
+      <script>
+      (function () {
+        var ed = document.getElementById('letterEdit'), ta = document.getElementById('letterHtml'), srcEdited = false;
+        ta.addEventListener('input', function () { srcEdited = true; });
+        ed.addEventListener('input', function () { srcEdited = false; });
+        document.querySelectorAll('[data-cmd]').forEach(function (b) { b.addEventListener('click', function () { ed.focus(); document.execCommand(b.getAttribute('data-cmd')); }); });
+        ed.closest('form').addEventListener('submit', function () { if (!srcEdited) ta.value = ed.innerHTML; }, true);
+      })();
+      </script>
     <% } else { %>
       <p class="muted">The letter will be generated from the offer template when you save.</p>
     <% } %>
@@ -35,7 +53,7 @@
   <div class="form-actions">
     <button class="btn btn-light" name="action" value="save">Save draft</button>
     <button class="btn btn-light" formaction="/offers/preview-email" formtarget="_blank" data-keep>👁 Preview email</button>
-    <button class="btn btn-green" name="action" value="send" data-confirm="Send this offer letter to <%= cand.email %>?">✉ Save &amp; send to candidate</button>
+    <button class="btn btn-green" name="action" value="send" data-confirm="Send this offer letter (with PDF attached) to <%= cand.email %>?">✉ Save &amp; send to candidate</button>
     <a href="/candidates/<%= cand.id %>" class="btn btn-light">Cancel</a>
   </div>
 </form>

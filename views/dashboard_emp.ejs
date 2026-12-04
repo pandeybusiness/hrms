@@ -10,7 +10,7 @@
           <% if (today.check_out) { %> · Out: <b><%= today.check_out.slice(0,5) %></b><% } %></p>
       <% } else { %><p class="muted">Not checked in yet.</p><% } %>
       <% if (!today || !today.check_out) { %>
-        <a href="/app" class="btn <%= today && today.check_in ? 'btn-amber' : 'btn-green' %>">📍 <%= today && today.check_in ? 'Check out' : 'Check in' %> (GPS)</a>
+        <a href="/app" class="btn <%= today && today.check_in ? 'btn-amber' : 'btn-green' %>">📍 <%= today && today.check_in ? 'Check out' : 'Check in' %> (GPS)</a> <a href="/install" target="_blank" class="btn btn-light">📲 Install app</a>
       <% } %>
       <p class="hint mt">Install the attendance app on your phone: open <b><%= baseUrl %>/app</b> in the phone browser → Install / Add to Home Screen.</p>
     </div>

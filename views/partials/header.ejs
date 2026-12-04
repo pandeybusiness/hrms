@@ -4,46 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= title ? title + ' · ' : '' %><%= s.company_name %> HRMS</title>
-<link rel="stylesheet" href="/style.css?v=1">
+<link rel="stylesheet" href="/style.css?v=2">
 <link rel="icon" href="/app-icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#4f46e5">
 </head>
 <body>
 <%
-  const nav = [];
+  // Navigation grouped by module (like standard HRMS suites). Each group collapses; the one you are in stays open.
+  const groups = [];
+  const isActive = (href) => href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
   if (isStaff) {
-    nav.push({ h: 'Overview' }, { href: '/', label: 'Dashboard', icon: '▦' });
-    nav.push({ h: 'Recruitment' },
-      { href: '/jobs', label: 'Job Openings', icon: '◧' },
+    groups.push({ items: [{ href: '/', label: 'Dashboard', icon: '▦' }] });
+    groups.push({ key: 'hiring', h: 'Hiring', icon: '🎯', items: [
+      { href: '/pipeline', label: 'Hiring Pipeline', icon: '▥' },
       { href: '/candidates', label: 'Candidates', icon: '☺', badge: navCounts && navCounts.applied },
+      { href: '/jobs', label: 'Job Openings', icon: '◧' },
       { href: '/interviews', label: 'Interviews', icon: '◷' },
       { href: '/offers', label: 'Offer Letters', icon: '✉' },
+      { href: '/onboarding', label: 'Onboarding', icon: '➜', badge: navCounts && navCounts.onboarding },
       { href: '/bulk', label: 'Bulk Add', icon: '⇪' },
-      { href: '/onboarding', label: 'Onboarding', icon: '➜', badge: navCounts && navCounts.onboarding });
-    nav.push({ h: 'People' },
-      { href: '/employees', label: 'Employees', icon: '◉' },
+      { href: '/careers', label: 'Careers Page ↗', icon: '◎', target: '_blank' }] });
+    groups.push({ key: 'people', h: 'Employees', icon: '👥', items: [
+      { href: '/employees', label: 'All Employees', icon: '◉' },
       { href: '/departments', label: 'Departments', icon: '▤' },
-      { href: '/designations', label: 'Designations', icon: '☰' },
+      { href: '/designations', label: 'Designations', icon: '☰' }] });
+    const att = [
       { href: '/attendance', label: 'Attendance', icon: '✓' },
       { href: '/leaves', label: 'Leaves', icon: '☂', badge: navCounts && navCounts.leaves },
-      { href: '/holidays', label: 'Holidays', icon: '★' });
-    nav.push({ h: 'Payroll' }, { href: '/payroll', label: 'Payroll Runs', icon: '₹' });
-    nav.push({ h: 'Admin' }, { href: '/email-log', label: 'Email Log', icon: '✉' });
-    if (user.role === 'admin') nav.push({ href: '/locations', label: 'Attendance Locations', icon: '⌖' }, { href: '/settings', label: 'Settings', icon: '⚙' }, { href: '/users', label: 'Users & Roles', icon: '⚿' });
-    nav.push({ href: '/careers', label: 'Careers Page ↗', icon: '◎', target: '_blank' });
+      { href: '/holidays', label: 'Holidays', icon: '★' }];
+    if (user.role === 'admin') att.push({ href: '/locations', label: 'Office Locations', icon: '⌖' });
+    att.push({ href: '/install', label: 'Install Mobile App', icon: '📲', target: '_blank' });
+    groups.push({ key: 'attendance', h: 'Attendance & Leave', icon: '🕘', items: att });
+    groups.push({ key: 'payroll', h: 'Payroll', icon: '₹', items: [{ href: '/payroll', label: 'Payroll Runs', icon: '₹' }] });
+    const adm = [{ href: '/email-log', label: 'Email Log', icon: '✉' }];
+    if (user.role === 'admin') adm.unshift({ href: '/settings', label: 'Settings', icon: '⚙' }, { href: '/users', label: 'Users & Roles', icon: '⚿' });
+    groups.push({ key: 'admin', h: 'Settings & Admin', icon: '⚙', items: adm });
   } else {
-    nav.push({ href: '/', label: 'Dashboard', icon: '▦' });
+    groups.push({ items: [{ href: '/', label: 'Dashboard', icon: '▦' }] });
   }
+  const mine = [];
   if (user.employee_id) {
-    nav.push({ h: 'My Space' },
-      { href: '/app', label: 'Check-in App 📍', icon: '⏱' },
-      { href: '/me/attendance', label: 'My Attendance', icon: '✓' },
-      { href: '/me/leaves', label: 'My Leaves', icon: '☂' },
-      { href: '/me/payslips', label: 'My Payslips', icon: '₹' });
+    mine.push({ href: '/app', label: 'Check-in App 📍', icon: '⏱' }, { href: '/me/attendance', label: 'My Attendance', icon: '✓' },
+      { href: '/me/leaves', label: 'My Leaves', icon: '☂' }, { href: '/me/payslips', label: 'My Payslips', icon: '₹' });
   }
-  nav.push({ href: '/profile', label: 'My Profile', icon: '☺' });
-  const isActive = (href) => href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
+  mine.push({ href: '/profile', label: 'My Profile', icon: '☺' });
+  groups.push({ key: 'me', h: 'My Space', icon: '🙂', items: mine });
+  groups.forEach(function (g) { g.active = g.items.some(function (i) { return isActive(i.href); }); });
 %>
 <div class="app">
   <aside class="sidebar" id="sidebar">
@@ -52,8 +59,14 @@
       <div><strong><%= s.company_name %></strong><small>HRMS &amp; Payroll</small></div>
     </div>
     <nav>
-      <% nav.forEach(function (n) { if (n.h) { %><div class="nav-h"><%= n.h %></div><% } else { %>
-        <a href="<%= n.href %>" class="<%= isActive(n.href) ? 'active' : '' %>" <%= n.target ? 'target=_blank rel=noopener' : '' %>><span class="ico"><%= n.icon %></span><%= n.label %><% if (n.badge) { %><span class="nav-badge"><%= n.badge %></span><% } %></a>
+      <% groups.forEach(function (g) {
+        const links = g.items.map(function (n) { return '<a href="' + n.href + '" class="' + (isActive(n.href) ? 'active' : '') + '"' + (n.target ? ' target="_blank" rel="noopener"' : '') + '><span class="ico">' + n.icon + '</span>' + u.esc(n.label) + (n.badge ? '<span class="nav-badge">' + n.badge + '</span>' : '') + '</a>'; }).join('');
+        const badge = g.items.reduce(function (t, n) { return t + (Number(n.badge) || 0); }, 0);
+        if (!g.h) { %><%- links %><% } else { %>
+        <details class="nav-g" data-key="<%= g.key %>" <%= g.active ? 'open data-active=1' : '' %>>
+          <summary><span class="ico"><%= g.icon %></span><%= g.h %><% if (badge && !g.active) { %><span class="nav-badge"><%= badge %></span><% } %></summary>
+          <%- links %>
+        </details>
       <% } }) %>
     </nav>
   </aside>

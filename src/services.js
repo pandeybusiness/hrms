@@ -154,7 +154,7 @@ function letterheadHtml(s) {
   const head = s.company_logo_url
     ? `<img src="${U.esc(s.company_logo_url)}" alt="${U.esc(s.company_name)}" style="max-height:80px;max-width:360px">`
     : `<div style="font-size:26px;font-weight:800;color:#1f3b63;letter-spacing:.5px">${U.esc(String(s.company_name || '').toUpperCase())}</div>`;
-  return `<div style="text-align:center;border-bottom:2px solid #2b6cb0;padding-bottom:8px;margin-bottom:16px">${head}${tagline}</div>`;
+  return `<div style="text-align:center;border-bottom:2px solid #2b6cb0;padding-bottom:8px;margin-bottom:16px">${head}${s.company_logo_url ? '' : tagline}</div>`;
 }
 
 /** Build the offer letter HTML from a template (offer.template_id, or auto-picked by designation). */
@@ -201,9 +201,20 @@ async function sendOffer(offerId, req) {
   const tok = o.token || U.token(24);
   await db.update('offers', { status: 'sent', token: tok, sent_at: U.nowSql() }, o.id);
   await db.update('candidates', { status: 'offered', updated_at: U.nowSql() }, o.candidate_id);
-  const r = await mailer.sendTemplate('offer_letter', o.cand_email, offerEmailVars(o, `${baseUrl(req)}/offer/${tok}`));
+  const r = await mailer.sendTemplate('offer_letter', o.cand_email, offerEmailVars(o, `${baseUrl(req)}/offer/${tok}`), { attachments: await offerAttachment(o) });
   await logActivity(o.candidate_id, req?.session?.user?.id, `Offer letter sent to ${o.cand_email}${r.ok ? '' : ' (email failed: ' + r.error + ')'}`);
   return r;
+}
+
+/** Offer letter PDF as a nodemailer attachment (empty list if PDF generation fails, so the email still goes). */
+async function offerAttachment(o) {
+  try {
+    const { letterPdf, pdfFileName } = require('./pdf');
+    return [{ filename: pdfFileName(o.cand_name), content: await letterPdf(o.body, { title: `Offer Letter – ${o.cand_name}` }), contentType: 'application/pdf' }];
+  } catch (e) {
+    console.error('Offer PDF failed:', e.message);
+    return [];
+  }
 }
 
 function offerEmailVars(o, link) {
@@ -534,7 +545,7 @@ async function generateRun(run, { refreshLop = true } = {}) {
 }
 
 module.exports = {
-  baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, designationList, normName, resolveTemplate, sendOffer, offerEmailVars, saveSalaryFromCtc,
+  baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, designationList, normName, resolveTemplate, sendOffer, offerEmailVars, offerAttachment, saveSalaryFromCtc,
   sendOnboardingLink, activateEmployee, leaveDays, leaveBalances, markLeaveAttendance, autoLop, computeSlip, generateRun, weeklyOffs,
   punch, punchRules, nearest,
 };

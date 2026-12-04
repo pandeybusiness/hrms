@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#4f46e5">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app-icon-180.png">
+<link rel="icon" href="/app-icon-192.png">
+<title>Install the <%= s.company_name %> HR app</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:linear-gradient(160deg,#eef2ff,#f8fafc 60%);color:#111827}
+  .wrap{max-width:860px;margin:0 auto;padding:28px 18px 50px}
+  .top{text-align:center;margin-bottom:22px}.top img.logo{max-height:90px;max-width:260px}
+  h1{font-size:26px;margin:14px 0 6px}.sub{color:#4b5563;margin:0}
+  .hero{display:flex;gap:22px;align-items:center;background:#fff;border-radius:16px;padding:22px;box-shadow:0 2px 12px #0001;margin:20px 0;flex-wrap:wrap}
+  .hero .icon{width:84px;height:84px;border-radius:20px;box-shadow:0 4px 12px #4f46e533}
+  .hero .t{flex:1;min-width:220px}.hero h2{margin:0 0 4px;font-size:20px}.hero p{margin:0;color:#6b7280}
+  .btn{display:inline-block;border:0;border-radius:12px;padding:14px 22px;font-size:16px;font-weight:700;cursor:pointer;text-decoration:none}
+  .btn-p{background:#4f46e5;color:#fff}.btn-l{background:#eef2ff;color:#3730a3}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+  .card{background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 1px 6px #0001}
+  .card h3{margin:0 0 10px;font-size:17px}.card ol{margin:0;padding-left:20px;line-height:1.9}
+  .qr{text-align:center}.qr img{width:190px;height:190px}
+  .feat{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:18px}.feat span{background:#fff;border-radius:20px;padding:8px 14px;font-size:14px;box-shadow:0 1px 4px #0001}
+  .ok{display:none;background:#d1fae5;color:#065f46;border-radius:10px;padding:10px 14px;margin-top:10px}
+  .muted{color:#6b7280;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <% if (s.company_logo_url) { %><img class="logo" src="<%= s.company_logo_url %>" alt="<%= s.company_name %>"><% } %>
+    <h1><%= s.company_name %> HR App</h1>
+    <p class="sub">Check-in / check-out with GPS, apply for leave and download payslips – right from your phone.</p>
+  </div>
+
+  <div class="hero">
+    <img class="icon" src="/app-icon-192.png" alt="">
+    <div class="t"><h2><%= s.company_name %> HR</h2><p>Works on Android &amp; iPhone · No Play Store needed · Always up to date</p>
+      <div class="ok" id="installed">✔ App installed! Open it from your home screen.</div></div>
+    <div>
+      <button class="btn btn-p" id="installBtn" style="display:none">⬇ Install App</button>
+      <a class="btn btn-l" href="/app">Open App →</a>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h3>🤖 Android (Chrome)</h3><ol>
+      <li>Open this page in <b>Chrome</b>.</li>
+      <li>Tap <b>Install App</b> above – or menu <b>⋮</b> → <b>Install app / Add to Home screen</b>.</li>
+      <li>Open the app from your home screen and log in.</li></ol></div>
+    <div class="card"><h3>🍎 iPhone (Safari)</h3><ol>
+      <li>Open this page in <b>Safari</b>.</li>
+      <li>Tap the <b>Share</b> button <b>⬆</b> at the bottom.</li>
+      <li>Choose <b>Add to Home Screen</b> → <b>Add</b>.</li></ol></div>
+    <div class="card qr"><h3>💻 On a computer?</h3><img src="<%= qr %>" alt="QR code"><p class="muted">Scan with your phone camera to open this page.<br><%= link %></p></div>
+  </div>
+
+  <div class="feat"><span>📍 GPS check-in</span><span>⏱ Attendance history</span><span>☂ Leave requests</span><span>₹ Payslips</span><span>🔒 Secure login</span></div>
+  <p class="muted" style="text-align:center;margin-top:22px">Use the login details sent to you by HR. Allow <b>Location</b> when the app asks – it is needed for check-in.</p>
+</div>
+<script>
+(function () {
+  var deferred = null, btn = document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; btn.style.display = 'inline-block'; });
+  btn.addEventListener('click', function () { if (!deferred) return; deferred.prompt(); deferred.userChoice.then(function () { deferred = null; btn.style.display = 'none'; }); });
+  window.addEventListener('appinstalled', function () { document.getElementById('installed').style.display = 'block'; btn.style.display = 'none'; });
+  if (window.matchMedia('(display-mode: standalone)').matches) location.href = '/app';
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>

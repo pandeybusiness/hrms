@@ -141,3 +141,23 @@ body.public{background:#f8fafc}
   .paper{border:0;box-shadow:none;padding:0;max-width:none}
 }
 label.box{border:1px solid var(--bd);border-radius:8px;padding:12px;align-items:flex-start;cursor:pointer;background:#fff}label.box input{margin-top:4px}
+.offer-steps{border:2px solid #c7d2fe;background:#eef2ff}.offer-steps ol{margin:6px 0 10px 20px;line-height:1.8}
+.float-accept{position:fixed;right:18px;bottom:18px;background:#059669;color:#fff;padding:12px 18px;border-radius:30px;font-weight:700;text-decoration:none;box-shadow:0 4px 14px #0003;z-index:50}
+@media print{.float-accept{display:none}}
+.editor-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;position:sticky;top:0;background:#fff;padding:6px 0;z-index:5}
+.letter-edit{max-height:640px;overflow:auto;outline:2px dashed #c7d2fe;outline-offset:-2px}.letter-edit:focus{outline-color:#6366f1}
+.nav-g summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 18px 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:#94a3b8;font-weight:700;user-select:none}
+.nav-g summary::-webkit-details-marker{display:none}
+.nav-g summary::after{content:'▸';margin-left:auto;transition:transform .15s;font-size:11px}
+.nav-g[open] summary::after{transform:rotate(90deg)}
+.nav-g summary:hover{color:#fff}.nav-g summary .nav-badge{margin-left:auto;margin-right:6px}
+.nav-g a{padding-left:28px!important}
+.kanban{display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;align-items:flex-start}
+.kcol{flex:0 0 230px;background:#f1f5f9;border-radius:10px;padding:10px;max-height:calc(100vh - 190px);overflow-y:auto}
+.kcol-h{position:sticky;top:-10px;background:#f1f5f9;padding:2px 2px 8px;margin-bottom:4px;border-bottom:3px solid #cbd5e1}
+.kcol-h b{font-size:14px}.kcount{float:right;background:#fff;border-radius:10px;padding:0 8px;font-size:12px;font-weight:700}
+.kcol-selected .kcol-h{border-color:#f59e0b}.kcol-offered .kcol-h{border-color:#6366f1}.kcol-offer_accepted .kcol-h{border-color:#0ea5e9}.kcol-hired .kcol-h{border-color:#10b981}
+.kcard{display:block;background:#fff;border-radius:8px;padding:9px 10px;margin-bottom:8px;box-shadow:0 1px 2px #0001;color:inherit;border:1px solid #e5e7eb}
+.kcard:hover{border-color:var(--pri);text-decoration:none}.kname{font-weight:600}
+.kmeta{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:5px}.kmeta .small{margin-left:auto}
+.kempty{color:#94a3b8;text-align:center;padding:14px}

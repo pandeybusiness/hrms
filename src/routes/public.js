@@ -17,6 +17,12 @@ router.get('/logo', ah(async (req, res) => {
 }));
 
 const ICON_SIZES = [180, 192, 512];
+router.get('/install', ah(async (req, res) => {
+  const link = `${require('../services').baseUrl(req)}/install`;
+  const qr = await require('qrcode').toDataURL(link, { width: 380, margin: 1, color: { dark: '#1e1b4b' } });
+  res.render('public/install', { link, qr });
+}));
+
 router.get('/favicon.ico', (req, res) => {
   res.set('Cache-Control', 'public, max-age=604800');
   res.type('image/png').send(require('../icon').appIconPng(192));
@@ -112,6 +118,15 @@ router.get('/offer/:token', ah(async (req, res) => {
   if (!offer) return res.status(404).render('public/message', { title: 'Offer not found', heading: 'Offer not found', text: 'This link is invalid or the offer was withdrawn. Please contact HR.' });
   const expired = offer.status === 'sent' && offer.expiry_date && offer.expiry_date < U.ymd();
   res.render('public/offer', { title: 'Offer Letter', offer, expired });
+}));
+
+router.get('/offer/:token/pdf', ah(async (req, res) => {
+  const offer = await loadOffer(req.params.token);
+  if (!offer || offer.status === 'withdrawn') return res.status(404).send('Offer not found');
+  const { letterPdf, pdfFileName } = require('../pdf');
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `attachment; filename="${pdfFileName(offer.cand_name)}"`);
+  res.send(await letterPdf(offer.body, { title: 'Offer Letter' }));
 }));
 
 router.post('/offer/:token', ah(async (req, res) => {

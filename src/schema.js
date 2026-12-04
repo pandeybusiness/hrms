@@ -363,7 +363,7 @@ const DEFAULT_SETTINGS = {
   signatory_designation: '',
   default_work_location: '',
   working_days_text: 'Monday to Saturday',
-  working_hours_text: 'As per company policy',
+  working_hours_text: '10:00 AM to 7:00 PM',
   employment_type_text: 'Full-Time',
 };
 

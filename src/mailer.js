@@ -50,7 +50,19 @@ const TEMPLATES = {
   offer_letter: {
     label: 'Candidate: offer letter',
     subject: 'Offer Letter – {{designation}} at {{company_name}}',
-    body: `<p>Dear {{candidate_name}},</p><p>We are delighted to offer you the position of <strong>{{designation}}</strong> at {{company_name}} with an annual CTC of <strong>{{ctc_annual}}</strong>, joining on <strong>{{joining_date}}</strong>.</p><p>Please review your offer letter and accept or decline it online before <strong>{{expiry_date}}</strong>:</p>${BTN('{{offer_link}}', 'View &amp; Respond to Offer')}<p>If the button does not work, copy this link into your browser:<br>{{offer_link}}</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Congratulations! We are delighted to offer you the position of <strong>{{designation}}</strong> at {{company_name}} with an annual CTC of <strong>{{ctc_annual}}</strong>. Your date of joining is <strong>{{joining_date}}</strong>.</p>
+<p>📎 <strong>Your offer letter is attached to this email as a PDF.</strong></p>
+<div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:14px 18px;margin:16px 0">
+<p style="margin:0 0 8px"><strong>How to accept your offer (takes 2 minutes):</strong></p>
+<ol style="margin:0;padding-left:20px">
+<li>Click the <strong>"Open Offer Letter"</strong> button below.</li>
+<li><strong>Read the complete offer letter</strong> carefully.</li>
+<li><strong>Scroll down to the end of the page</strong> – you will find the <strong>"Accept Offer"</strong> button.</li>
+<li>Type your full name as your digital signature and click <strong>Accept Offer</strong>.</li>
+</ol></div>
+${BTN('{{offer_link}}', 'Open Offer Letter &amp; Accept')}
+<p>Please accept the offer on or before <strong>{{expiry_date}}</strong>. If the button does not work, copy this link into your browser:<br>{{offer_link}}</p>
+<p>For any questions, simply reply to this email.</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
   },
   offer_accepted_candidate: {
     label: 'Candidate: offer accepted → onboarding form',
@@ -97,10 +109,8 @@ const TEMPLATES = {
 async function layout(inner) {
   const s = await settings.all();
   let logoUrl = s.company_logo_url || '';
-  if (logoUrl.startsWith('/')) {
-    const base = require('./config').appUrl || settings.runtimeBaseUrl || '';
-    logoUrl = base ? base + logoUrl : '';
-  }
+  const appBase = require('./config').appUrl || settings.runtimeBaseUrl || '';
+  if (logoUrl.startsWith('/')) logoUrl = appBase ? appBase + logoUrl : '';
   const logo = logoUrl
     ? `<img src="${esc(logoUrl)}" alt="${esc(s.company_name)}" style="max-height:44px">`
     : `<span style="font-size:20px;font-weight:700;color:#4f46e5">${esc(s.company_name)}</span>`;
@@ -109,7 +119,7 @@ async function layout(inner) {
 <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:10px;overflow:hidden">
 <tr><td style="padding:20px 28px;border-bottom:1px solid #e5e7eb">${logo}</td></tr>
 <tr><td style="padding:24px 28px;font-size:15px;line-height:1.6">${inner}</td></tr>
-<tr><td style="padding:16px 28px;background:#f9fafb;color:#6b7280;font-size:12px">${esc(s.company_name)}${s.company_address ? ' · ' + esc(s.company_address) : ''}${s.company_website ? ' · ' + esc(s.company_website) : ''}</td></tr>
+<tr><td style="padding:16px 28px;background:#f9fafb;color:#6b7280;font-size:12px">${appBase ? `<div style="margin-bottom:8px">📱 <strong style="color:#374151">Get the ${esc(s.company_name)} HR app</strong> – attendance, leaves &amp; payslips on your phone: <a href="${esc(appBase)}/install" style="color:#4f46e5;font-weight:600">Install the app</a></div>` : ''}${esc(s.company_name)}${s.company_address ? ' · ' + esc(s.company_address) : ''}${s.company_website ? ' · ' + esc(s.company_website) : ''}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -145,7 +155,7 @@ async function log(to, subject, template, status, error, body) {
 }
 
 /** Send a raw HTML email. Returns {ok, error}. Never throws. */
-async function sendMail({ to, cc, subject, html, template }) {
+async function sendMail({ to, cc, subject, html, template, attachments }) {
   const recipients = (Array.isArray(to) ? to : [to]).filter(isEmail);
   if (!recipients.length) return { ok: false, error: 'No valid recipient' };
   const s = await settings.all();
@@ -162,6 +172,7 @@ async function sendMail({ to, cc, subject, html, template }) {
       cc: (cc || []).filter(isEmail),
       subject,
       html: await layout(html),
+      attachments: attachments || undefined,
       text: html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&'),
     });
     await log(recipients.join(', '), subject, template, 'sent', null, html);
@@ -194,7 +205,7 @@ async function renderTemplate(key, vars = {}, override) {
 /** Send a named template. vars are HTML-escaped. */
 async function sendTemplate(key, to, vars = {}, opts = {}) {
   const { subject, html } = await renderTemplate(key, vars);
-  return sendMail({ to, cc: opts.cc, subject, html, template: key });
+  return sendMail({ to, cc: opts.cc, subject, html, template: key, attachments: opts.attachments });
 }
 
 /** Sample values used to preview templates in Settings. */
