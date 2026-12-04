@@ -19,8 +19,9 @@ router.get('/offers', ah(async (req, res) => {
 async function form(res, offer, cand) {
   const departments = await db.q('SELECT * FROM departments ORDER BY name');
   const templates = await svc.offerTemplates();
-  const autoTpl = svc.matchTemplate(templates, offer.designation);
-  res.render('offers/form', { title: offer.id ? 'Edit Offer' : 'Create Offer Letter', offer, cand, departments, templates, autoTpl });
+  const designations = await svc.designationList();
+  const autoTpl = svc.matchTemplate(templates, offer.designation, designations);
+  res.render('offers/form', { title: offer.id ? 'Edit Offer' : 'Create Offer Letter', offer, cand, departments, templates, autoTpl, designations });
 }
 
 function offerData(b, cand) {

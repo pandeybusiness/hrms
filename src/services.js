@@ -110,8 +110,21 @@ async function offerTemplates() {
   return db.q('SELECT * FROM offer_templates WHERE active = 1 ORDER BY is_default DESC, name');
 }
 
-/** Pick the template whose keywords match the designation (longest keyword wins), else the default. */
-function matchTemplate(templates, designation) {
+const normName = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Designation master list (Settings → Designations). */
+async function designationList(activeOnly = true) {
+  return db.q(`SELECT g.*, d.name dept, t.name tpl FROM designations g LEFT JOIN departments d ON d.id = g.department_id
+    LEFT JOIN offer_templates t ON t.id = g.template_id ${activeOnly ? 'WHERE g.active = 1' : ''} ORDER BY g.name`);
+}
+
+/** Template for a designation: the one linked in Designations, else keyword match (longest wins), else the default. */
+function matchTemplate(templates, designation, desigs = []) {
+  const g = desigs.find((x) => normName(x.name) === normName(designation));
+  if (g && g.template_id) {
+    const t = templates.find((x) => x.id === g.template_id);
+    if (t) return t;
+  }
   const d = ` ${String(designation || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
   let best = null;
   let bestLen = 0;
@@ -130,7 +143,7 @@ async function resolveTemplate(templateId, designation) {
     const t = list.find((x) => String(x.id) === String(templateId)) || (await db.row('SELECT * FROM offer_templates WHERE id = ?', [templateId]));
     if (t) return t;
   }
-  return matchTemplate(list, designation);
+  return matchTemplate(list, designation, await designationList());
 }
 
 const dmy = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
@@ -521,7 +534,7 @@ async function generateRun(run, { refreshLop = true } = {}) {
 }
 
 module.exports = {
-  baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, resolveTemplate, sendOffer, offerEmailVars, saveSalaryFromCtc,
+  baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, designationList, normName, resolveTemplate, sendOffer, offerEmailVars, saveSalaryFromCtc,
   sendOnboardingLink, activateEmployee, leaveDays, leaveBalances, markLeaveAttendance, autoLop, computeSlip, generateRun, weeklyOffs,
   punch, punchRules, nearest,
 };

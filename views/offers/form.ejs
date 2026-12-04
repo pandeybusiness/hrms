@@ -7,7 +7,7 @@
   <div class="card">
     <h2>Offer details</h2>
     <div class="grid g3">
-      <div class="f"><label>Designation <span class="req">*</span></label><input type="text" name="designation" value="<%= offer.designation || '' %>" required></div>
+      <div class="f"><label>Designation <span class="req">*</span></label><input list="desig-list" autocomplete="off" type="text" name="designation" value="<%= offer.designation || '' %>" required></div>
       <div class="f"><label>Department</label>
         <select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= offer.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
       <div class="f"><label>Annual CTC (₹) <span class="req">*</span></label><input type="number" name="ctc_annual" min="0" step="1" value="<%= offer.ctc_annual || '' %>" required></div>
@@ -39,4 +39,5 @@
     <a href="/candidates/<%= cand.id %>" class="btn btn-light">Cancel</a>
   </div>
 </form>
+<%- include('../partials/designation_list') %>
 <%- include('../partials/footer') %>

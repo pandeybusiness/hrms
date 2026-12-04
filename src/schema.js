@@ -1,7 +1,7 @@
 'use strict';
 const db = require('./db');
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const T = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
 const TABLES = [
@@ -285,6 +285,14 @@ const TABLES = [
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NULL
   ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS designations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL UNIQUE,
+    department_id INT NULL,
+    template_id INT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  ) ${T}`,
   `CREATE TABLE IF NOT EXISTS email_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
     to_email VARCHAR(255) NOT NULL,
@@ -413,6 +421,18 @@ async function migrate() {
     const { BUILTIN_TEMPLATES } = require('./offerTemplates');
     for (const [name, kw, body, def] of BUILTIN_TEMPLATES) {
       await db.q('INSERT INTO offer_templates (name, match_keywords, body, is_default) VALUES (?,?,?,?)', [name, kw, body, def]);
+    }
+  }
+  if ((await db.val('SELECT COUNT(*) FROM designations')) === 0) {
+    const dept = await db.val("SELECT id FROM departments WHERE name LIKE '%Sales%' OR name LIKE '%Admission%' ORDER BY id LIMIT 1");
+    const tpl = async (like) => db.val('SELECT id FROM offer_templates WHERE name LIKE ? ORDER BY id LIMIT 1', [like]);
+    for (const [name, like] of [
+      ['Academic Counsellor', 'Academic Counsellor%'],
+      ['ATL (Assistant Team Lead)', 'Assistant Team Leader%'],
+      ['TL (Team Leader)', 'Assistant Team Leader%'],
+      ['Sales Manager', 'Sales Manager%'],
+    ]) {
+      await db.q('INSERT IGNORE INTO designations (name, department_id, template_id) VALUES (?,?,?)', [name, dept || null, (await tpl(like)) || null]);
     }
   }
   await db.q(

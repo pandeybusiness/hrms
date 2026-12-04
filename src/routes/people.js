@@ -40,8 +40,8 @@ router.get('/employees', ah(async (req, res) => {
   if (req.query.dept) { where.push('e.department_id = ?'); params.push(req.query.dept); }
   if (req.query.q) {
     const like = `%${String(req.query.q).slice(0, 100)}%`;
-    where.push('(e.full_name LIKE ? OR e.emp_code LIKE ? OR e.email LIKE ? OR e.phone LIKE ?)');
-    params.push(like, like, like, like);
+    where.push('(e.full_name LIKE ? OR e.emp_code LIKE ? OR e.email LIKE ? OR e.phone LIKE ? OR e.designation LIKE ?)');
+    params.push(like, like, like, like, like);
   }
   const employees = await db.q(
     `SELECT e.*, d.name dept, s.ctc_annual FROM employees e LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN salary_structures s ON s.employee_id = e.id
@@ -53,7 +53,7 @@ router.get('/employees', ah(async (req, res) => {
 
 router.get('/employees/new', ah(async (req, res) => {
   const departments = await db.q('SELECT * FROM departments ORDER BY name');
-  res.render('employees/new', { title: 'Add Employee', departments, nextCode: await svc.previewEmpCode() });
+  res.render('employees/new', { title: 'Add Employee', departments, designations: await svc.designationList(), nextCode: await svc.previewEmpCode() });
 }));
 
 router.post('/employees/new', ah(async (req, res) => {
@@ -105,7 +105,7 @@ router.get('/employees/:id', ah(async (req, res) => {
   const slipPreview = salary ? await svc.computeSlip(salary, U.ymd().slice(0, 7)) : null;
   const locations = await db.q('SELECT id, name, radius_m FROM work_locations WHERE active = 1 ORDER BY name');
   res.render('employees/view', {
-    title: `${emp.full_name} (${emp.emp_code})`, emp, tab, departments, docs, salary, account, balances, leaves, checklist, CHECKLIST, photo, slipPreview, locations,
+    title: `${emp.full_name} (${emp.emp_code})`, emp, tab, departments, designations: await svc.designationList(), docs, salary, account, balances, leaves, checklist, CHECKLIST, photo, slipPreview, locations,
     onboardingLink: emp.onboarding_token ? `${svc.baseUrl(req)}/onboard/${emp.onboarding_token}` : null,
   });
 }));
@@ -264,6 +264,43 @@ router.post('/employees/:id/reactivate', ah(async (req, res) => {
 }));
 
 /* ================= DEPARTMENTS ================= */
+
+/* ================= DESIGNATIONS ================= */
+
+router.get('/designations', ah(async (req, res) => {
+  const designations = await db.q(`SELECT g.*, d.name dept, t.name tpl,
+      (SELECT COUNT(*) FROM employees e WHERE e.designation = g.name AND e.status <> 'exited') emps
+    FROM designations g LEFT JOIN departments d ON d.id = g.department_id LEFT JOIN offer_templates t ON t.id = g.template_id
+    ORDER BY g.active DESC, g.name`);
+  const departments = await db.q('SELECT * FROM departments ORDER BY name');
+  const templates = await db.q('SELECT id, name, is_default FROM offer_templates WHERE active = 1 ORDER BY is_default DESC, name');
+  res.render('designations', { title: 'Designations', designations, departments, templates });
+}));
+
+router.post('/designations', ah(async (req, res) => {
+  const b = req.body;
+  const id = U.intOrNull(b.id);
+  if (b.action === 'delete' && id) {
+    await db.q('DELETE FROM designations WHERE id = ?', [id]);
+    flash(req, 'success', 'Designation deleted.');
+  } else if (b.action === 'toggle' && id) {
+    await db.q('UPDATE designations SET active = 1 - active WHERE id = ?', [id]);
+    flash(req, 'success', 'Designation updated.');
+  } else {
+    const data = { name: U.str(b.name, 150), department_id: U.intOrNull(b.department_id), template_id: U.intOrNull(b.template_id) };
+    if (!data.name) flash(req, 'error', 'Designation name is required.');
+    else {
+      const clash = await db.row('SELECT id FROM designations WHERE name = ? AND id <> ?', [data.name, id || 0]);
+      if (clash) flash(req, 'error', 'This designation already exists.');
+      else {
+        if (id) await db.update('designations', data, id);
+        else await db.insert('designations', data);
+        flash(req, 'success', id ? 'Designation saved.' : `Designation "${data.name}" added.`);
+      }
+    }
+  }
+  res.redirect('/designations');
+}));
 
 router.get('/departments', ah(async (req, res) => {
   const departments = await db.q(

@@ -43,6 +43,7 @@ async function analyse(text, opts) {
   const data = hasHeader ? table.slice(1) : table;
   const templates = await svc.offerTemplates();
   const departments = await db.q('SELECT id, name FROM departments');
+  const desigs = await svc.designationList();
   const seen = new Set();
   const rows = [];
   for (const cells of data) {
@@ -56,8 +57,11 @@ async function analyse(text, opts) {
     r.ctc_annual = amt ? U.round2(opts.salary_type === 'annual' ? amt : amt * 12) : 0;
     r.doj = U.parseAnyDate(r.dojRaw);
     const dept = r.deptRaw ? departments.find((d) => d.name.toLowerCase() === r.deptRaw.toLowerCase()) : null;
-    r.department_id = dept ? dept.id : opts.department_id || null;
-    r.template = templates.length ? svc.matchTemplate(templates, r.designation) : null;
+    const g = desigs.find((x) => svc.normName(x.name) === svc.normName(r.designation));
+    if (g) r.designation = g.name; // use the exact name from the Designations list
+    r.department_id = dept ? dept.id : (g && g.department_id) || opts.department_id || null;
+    r.template = templates.length ? svc.matchTemplate(templates, r.designation, desigs) : null;
+    if (!g && r.designation) r.warnings.push('Designation not in Designations list');
 
     if (!r.name) r.errors.push('Name missing');
     if (!r.designation) r.errors.push('Designation missing');

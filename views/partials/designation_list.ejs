@@ -1,0 +1,12 @@
+<datalist id="desig-list"><% (locals.designations || []).forEach(function (g) { %><option value="<%= g.name %>"><% }) %></datalist>
+<script>
+(function () {
+  var map = <%- JSON.stringify((locals.designations || []).map(function (g) { return [g.name.toLowerCase(), g.department_id]; })).replace(/</g, '\u003c') %>;
+  document.querySelectorAll('input[list=desig-list]').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var dep = inp.form && inp.form.querySelector('[name=department_id]');
+      map.forEach(function (m) { if (m[0] === inp.value.trim().toLowerCase() && m[1] && dep && !dep.value) dep.value = String(m[1]); });
+    });
+  });
+})();
+</script>
