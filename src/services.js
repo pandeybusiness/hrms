@@ -136,8 +136,12 @@ async function resolveTemplate(templateId, designation) {
 const dmy = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
 
 function letterheadHtml(s) {
-  const logo = s.company_logo_url ? `<img src="${U.esc(s.company_logo_url)}" alt="" style="max-height:56px;margin-bottom:4px"><br>` : '';
-  return `<div style="text-align:center;border-bottom:2px solid #2b6cb0;padding-bottom:8px;margin-bottom:16px">${logo}<div style="font-size:26px;font-weight:800;color:#1f3b63;letter-spacing:.5px">${U.esc(String(s.company_name || '').toUpperCase())}</div>${s.company_tagline ? `<div style="font-style:italic;color:#6b7280;font-size:13px">${U.esc(s.company_tagline)}</div>` : ''}</div>`;
+  const tagline = s.company_tagline ? `<div style="font-style:italic;color:#6b7280;font-size:13px">${U.esc(s.company_tagline)}</div>` : '';
+  // A logo usually contains the company name already, so show it large instead of repeating the name
+  const head = s.company_logo_url
+    ? `<img src="${U.esc(s.company_logo_url)}" alt="${U.esc(s.company_name)}" style="max-height:80px;max-width:360px">`
+    : `<div style="font-size:26px;font-weight:800;color:#1f3b63;letter-spacing:.5px">${U.esc(String(s.company_name || '').toUpperCase())}</div>`;
+  return `<div style="text-align:center;border-bottom:2px solid #2b6cb0;padding-bottom:8px;margin-bottom:16px">${head}${tagline}</div>`;
 }
 
 /** Build the offer letter HTML from a template (offer.template_id, or auto-picked by designation). */
