@@ -4,95 +4,110 @@ const db = require('./db');
 const settings = require('./settings');
 const { esc, renderTpl, isEmail } = require('./util');
 
+const NAVY = '#1f3b63';
 const BTN = (href, text) =>
-  `<p style="margin:24px 0"><a href="${href}" style="background:#4f46e5;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block">${text}</a></p>`;
+  `<table cellpadding="0" cellspacing="0" style="margin:18px 0"><tr><td style="background:${NAVY};border-radius:5px"><a href="${href}" style="display:inline-block;padding:10px 20px;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none">${text}</a></td></tr></table>`;
+/** Compact two-column details box. rows = [[label, value], ...] */
+const INFO = (rows) =>
+  `<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:12px 0 14px;font-size:13.5px;border:1px solid #e3e8ef;border-radius:6px">${rows
+    .map(([l, v], i) => `<tr><td style="padding:8px 12px;color:#6b7280;width:38%;${i ? 'border-top:1px solid #eef1f5;' : ''}">${l}</td><td style="padding:8px 12px;color:#111827;font-weight:600;${i ? 'border-top:1px solid #eef1f5;' : ''}">${v}</td></tr>`)
+    .join('')}</table>`;
+const SIGN = '<p style="margin-top:20px">Warm regards,<br><strong>{{hr_name}}</strong><br><span style="color:#6b7280">{{company_name}}</span></p>';
+const SMALL = (t) => `<p style="font-size:12.5px;color:#6b7280">${t}</p>`;
 
 /** Default email templates. Subject/body can be overridden in Settings → Email Templates. */
 const TEMPLATES = {
   application_received: {
     label: 'Candidate: application received',
     subject: 'We received your application – {{job_title}}',
-    body: `<p>Dear {{candidate_name}},</p><p>Thank you for applying for the <strong>{{job_title}}</strong> position at {{company_name}}. Our team will review your profile and get back to you if your experience matches our requirements.</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Thank you for applying for the <strong>{{job_title}}</strong> role at {{company_name}}. We have received your application and our team will review your profile shortly. If your experience matches what we are looking for, we will get in touch with the next steps.</p>${SIGN}`,
   },
   shortlisted: {
     label: 'Candidate: shortlisted',
     subject: 'You have been shortlisted – {{job_title}}',
-    body: `<p>Dear {{candidate_name}},</p><p>Good news! Your profile has been <strong>shortlisted</strong> for the <strong>{{job_title}}</strong> position at {{company_name}}. We will share the interview schedule with you shortly.</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Good news – your profile has been <strong>shortlisted</strong> for the <strong>{{job_title}}</strong> role at {{company_name}}. We will share your interview schedule with you shortly.</p>${SIGN}`,
   },
   interview_scheduled: {
     label: 'Candidate: interview scheduled',
     subject: 'Interview scheduled – {{round_name}} ({{job_title}})',
-    body: `<p>Dear {{candidate_name}},</p><p>Your interview for the <strong>{{job_title}}</strong> position has been scheduled:</p>
-<table cellpadding="6" style="border-collapse:collapse;border:1px solid #e5e7eb">
-<tr><td><strong>Round</strong></td><td>{{round_name}}</td></tr>
-<tr><td><strong>Date &amp; time</strong></td><td>{{interview_datetime}}</td></tr>
-<tr><td><strong>Duration</strong></td><td>{{duration}} minutes</td></tr>
-<tr><td><strong>Mode</strong></td><td>{{mode}}</td></tr>
-<tr><td><strong>Location / link</strong></td><td>{{location}}</td></tr>
-<tr><td><strong>Interviewer</strong></td><td>{{interviewer}}</td></tr></table>
-<p>Please be available on time. Reply to this email if you need to reschedule.</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Your interview for the <strong>{{job_title}}</strong> role has been scheduled. Please find the details below:</p>
+${INFO([['Round', '{{round_name}}'], ['Date &amp; time', '{{interview_datetime}}'], ['Duration', '{{duration}} minutes'], ['Mode', '{{mode}}'], ['Location / link', '{{location}}'], ['Interviewer', '{{interviewer}}']])}
+<p>Please be available on time. If you need to reschedule, simply reply to this email.</p>${SIGN}`,
   },
   interviewer_invite: {
     label: 'Interviewer: interview assigned',
     subject: 'Interview assigned: {{candidate_name}} – {{round_name}}',
-    body: `<p>Hi {{interviewer}},</p><p>You have been assigned an interview:</p><p><strong>Candidate:</strong> {{candidate_name}} ({{candidate_email}}, {{candidate_phone}})<br><strong>Position:</strong> {{job_title}}<br><strong>Round:</strong> {{round_name}}<br><strong>When:</strong> {{interview_datetime}} ({{duration}} min)<br><strong>Mode:</strong> {{mode}} – {{location}}</p><p>Please share your feedback with HR after the interview.</p>`,
+    body: `<p>Hi {{interviewer}},</p><p>You have been assigned the following interview:</p>
+${INFO([['Candidate', '{{candidate_name}}'], ['Contact', '{{candidate_email}} · {{candidate_phone}}'], ['Position', '{{job_title}}'], ['Round', '{{round_name}}'], ['When', '{{interview_datetime}} ({{duration}} min)'], ['Mode', '{{mode}} – {{location}}']])}
+<p>Please share your feedback with HR after the interview.</p>${SIGN}`,
   },
   rejected: {
     label: 'Candidate: not selected',
     subject: 'Your application for {{job_title}}',
-    body: `<p>Dear {{candidate_name}},</p><p>Thank you for your interest in the <strong>{{job_title}}</strong> position and for the time you invested in our process. After careful consideration, we have decided not to move forward with your application at this time.</p><p>We will keep your profile on file and reach out if a suitable opportunity comes up. We wish you all the best.</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Thank you for your interest in the <strong>{{job_title}}</strong> role and for the time you gave to our selection process. After careful consideration, we have decided not to move forward with your application at this time.</p><p>We will keep your profile on file and reach out if a suitable opportunity comes up. We wish you the very best.</p>${SIGN}`,
   },
   selected: {
     label: 'Candidate: selected',
     subject: 'Congratulations! You have been selected – {{job_title}}',
-    body: `<p>Dear {{candidate_name}},</p><p>Congratulations! We are happy to inform you that you have been <strong>selected</strong> for the <strong>{{job_title}}</strong> position at {{company_name}}. You will receive your offer letter shortly.</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Congratulations! We are happy to let you know that you have been <strong>selected</strong> for the <strong>{{job_title}}</strong> role at {{company_name}}. Your offer letter will reach you shortly.</p>${SIGN}`,
   },
   offer_letter: {
     label: 'Candidate: offer letter',
-    subject: 'Offer Letter – {{designation}} at {{company_name}}',
-    body: `<p>Dear {{candidate_name}},</p><p>Congratulations! We are delighted to offer you the position of <strong>{{designation}}</strong> at {{company_name}} with an annual CTC of <strong>{{ctc_annual}}</strong>. Your date of joining is <strong>{{joining_date}}</strong>.</p>
-<p>📎 <strong>Your offer letter is attached to this email as a PDF.</strong></p>
-<div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:14px 18px;margin:16px 0">
-<p style="margin:0 0 8px"><strong>How to accept your offer (takes 2 minutes):</strong></p>
-<ol style="margin:0;padding-left:20px">
-<li>Click the <strong>"Open Offer Letter"</strong> button below.</li>
-<li><strong>Read the complete offer letter</strong> carefully.</li>
-<li><strong>Scroll down to the end of the page</strong> – you will find the <strong>"Accept Offer"</strong> button.</li>
-<li>Type your full name as your digital signature and click <strong>Accept Offer</strong>.</li>
-</ol></div>
-${BTN('{{offer_link}}', 'Open Offer Letter &amp; Accept')}
-<p>Please accept the offer on or before <strong>{{expiry_date}}</strong>. If the button does not work, copy this link into your browser:<br>{{offer_link}}</p>
-<p>For any questions, simply reply to this email.</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    subject: 'Offer Letter – {{designation}} | {{company_name}}',
+    body: `<p>Dear {{candidate_name}},</p>
+<p>Congratulations! On behalf of {{company_name}}, we are pleased to offer you the position of <strong>{{designation}}</strong>. Your offer letter is attached to this email as a PDF.</p>
+${INFO([['Designation', '{{designation}}'], ['Date of joining', '{{joining_date}}'], ['Annual CTC', '{{ctc_annual}}'], ['Please respond by', '{{expiry_date}}']])}
+<p style="margin-bottom:6px"><strong>To accept your offer:</strong></p>
+<ol style="margin:0 0 4px;padding-left:20px">
+<li>Click <strong>View &amp; Accept Offer</strong> below.</li>
+<li>Read the offer letter completely.</li>
+<li>Scroll to the end of the page, type your full name and click <strong>Accept Offer</strong>.</li>
+</ol>
+${BTN('{{offer_link}}', 'View &amp; Accept Offer')}
+<p>If you have any questions, just reply to this email – we will be happy to help. We look forward to welcoming you to the team.</p>
+${SIGN}
+${SMALL('If the button does not work, copy this link into your browser:<br><a href="{{offer_link}}" style="color:#1f3b63;word-break:break-all">{{offer_link}}</a>')}`,
   },
   offer_accepted_candidate: {
     label: 'Candidate: offer accepted → onboarding form',
     subject: 'Welcome to {{company_name}}! Complete your onboarding (Employee ID {{emp_code}})',
-    body: `<p>Dear {{candidate_name}},</p><p>Thank you for accepting our offer. We are excited to have you on board!</p><p>Your <strong>Employee ID is {{emp_code}}</strong>. Your date of joining is <strong>{{joining_date}}</strong>.</p><p>Please complete your onboarding form and upload your documents (photo, PAN, Aadhaar, educational certificates, previous employment documents and bank details):</p>${BTN('{{onboarding_link}}', 'Complete Onboarding Form')}<p>Link: {{onboarding_link}}</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Thank you for accepting our offer – we are excited to have you on board!</p>
+${INFO([['Employee ID', '{{emp_code}}'], ['Date of joining', '{{joining_date}}']])}
+<p>As the next step, please fill in your onboarding form and upload your documents (photo, PAN, Aadhaar, educational certificates, previous employment documents and bank details).</p>
+${BTN('{{onboarding_link}}', 'Complete Onboarding Form')}${SIGN}
+${SMALL('Link: <a href="{{onboarding_link}}" style="color:#1f3b63;word-break:break-all">{{onboarding_link}}</a>')}`,
   },
   onboarding_link: {
     label: 'Employee: onboarding form link',
     subject: 'Complete your onboarding at {{company_name}} (Employee ID {{emp_code}})',
-    body: `<p>Dear {{candidate_name}},</p><p>Your <strong>Employee ID is {{emp_code}}</strong>. Please complete your onboarding form and upload the required documents:</p>${BTN('{{onboarding_link}}', 'Complete Onboarding Form')}<p>Link: {{onboarding_link}}</p><p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Your <strong>Employee ID is {{emp_code}}</strong>. Please complete your onboarding form and upload the required documents using the button below.</p>
+${BTN('{{onboarding_link}}', 'Complete Onboarding Form')}${SIGN}
+${SMALL('Link: <a href="{{onboarding_link}}" style="color:#1f3b63;word-break:break-all">{{onboarding_link}}</a>')}`,
   },
   welcome: {
     label: 'Employee: welcome + login details',
     subject: 'Welcome aboard, {{candidate_name}}! Your {{company_name}} HRMS login',
-    body: `<p>Dear {{candidate_name}},</p><p>Your onboarding is complete and your employee profile is now active. Welcome to {{company_name}}!</p><table cellpadding="6" style="border-collapse:collapse;border:1px solid #e5e7eb"><tr><td><strong>Employee ID</strong></td><td>{{emp_code}}</td></tr><tr><td><strong>Login email</strong></td><td>{{login_email}}</td></tr><tr><td><strong>Temporary password</strong></td><td>{{temp_password}}</td></tr></table><p>Use the HRMS portal to mark attendance, apply for leave and download payslips. You will be asked to change your password on first login.</p>${BTN('{{login_url}}', 'Open HRMS Portal')}<p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{candidate_name}},</p><p>Your onboarding is complete and your employee profile is now active. Welcome to {{company_name}}!</p>
+${INFO([['Employee ID', '{{emp_code}}'], ['Login email', '{{login_email}}'], ['Temporary password', '{{temp_password}}']])}
+<p>Use the HRMS portal to mark attendance, apply for leave and download payslips. You will be asked to set a new password when you log in for the first time.</p>
+${BTN('{{login_url}}', 'Open HRMS Portal')}${SIGN}`,
   },
   leave_status: {
     label: 'Employee: leave approved / rejected',
     subject: 'Your leave request has been {{status}}',
-    body: `<p>Dear {{employee_name}},</p><p>Your <strong>{{leave_type}}</strong> request from <strong>{{from_date}}</strong> to <strong>{{to_date}}</strong> ({{days}} day/s) has been <strong>{{status}}</strong>.</p><p>{{note}}</p><p>Regards,<br>{{hr_name}}</p>`,
+    body: `<p>Dear {{employee_name}},</p><p>Your leave request has been <strong>{{status}}</strong>.</p>
+${INFO([['Leave type', '{{leave_type}}'], ['From', '{{from_date}}'], ['To', '{{to_date}}'], ['Days', '{{days}}']])}
+<p>{{note}}</p>${SIGN}`,
   },
   payslip: {
     label: 'Employee: payslip published',
     subject: 'Payslip for {{month}} – {{company_name}}',
-    body: `<p>Dear {{employee_name}},</p><p>Your payslip for <strong>{{month}}</strong> is now available. Net pay: <strong>{{net_pay}}</strong>.</p>${BTN('{{payslip_link}}', 'View Payslip')}<p>Regards,<br>{{hr_name}}<br>{{company_name}}</p>`,
+    body: `<p>Dear {{employee_name}},</p><p>Your payslip for <strong>{{month}}</strong> is now available. Net pay: <strong>{{net_pay}}</strong>.</p>${BTN('{{payslip_link}}', 'View Payslip')}${SIGN}`,
   },
   hr_new_application: {
     label: 'HR: new application',
     subject: 'New application: {{candidate_name}} for {{job_title}}',
-    body: `<p>A new application has been received.</p><p><strong>{{candidate_name}}</strong> ({{candidate_email}}, {{candidate_phone}}) applied for <strong>{{job_title}}</strong>.</p>${BTN('{{link}}', 'Open Candidate')}`,
+    body: `<p>A new application has been received.</p>${INFO([['Candidate', '{{candidate_name}}'], ['Contact', '{{candidate_email}} · {{candidate_phone}}'], ['Position', '{{job_title}}']])}${BTN('{{link}}', 'Open Candidate')}`,
   },
   hr_offer_response: {
     label: 'HR: offer accepted / declined',
@@ -112,15 +127,20 @@ async function layout(inner) {
   const appBase = require('./config').appUrl || settings.runtimeBaseUrl || '';
   if (logoUrl.startsWith('/')) logoUrl = appBase ? appBase + logoUrl : '';
   const logo = logoUrl
-    ? `<img src="${esc(logoUrl)}" alt="${esc(s.company_name)}" style="max-height:44px">`
-    : `<span style="font-size:20px;font-weight:700;color:#4f46e5">${esc(s.company_name)}</span>`;
-  return `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:Segoe UI,Arial,sans-serif;color:#111827">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 0"><tr><td align="center">
-<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:10px;overflow:hidden">
-<tr><td style="padding:20px 28px;border-bottom:1px solid #e5e7eb">${logo}</td></tr>
-<tr><td style="padding:24px 28px;font-size:15px;line-height:1.6">${inner}</td></tr>
-<tr><td style="padding:16px 28px;background:#f9fafb;color:#6b7280;font-size:12px">${appBase ? `<div style="margin-bottom:8px">📱 <strong style="color:#374151">Get the ${esc(s.company_name)} HR app</strong> – attendance, leaves &amp; payslips on your phone: <a href="${esc(appBase)}/install" style="color:#4f46e5;font-weight:600">Install the app</a></div>` : ''}${esc(s.company_name)}${s.company_address ? ' · ' + esc(s.company_address) : ''}${s.company_website ? ' · ' + esc(s.company_website) : ''}</td></tr>
-</table></td></tr></table></body></html>`;
+    ? `<img src="${esc(logoUrl)}" alt="${esc(s.company_name)}" style="max-height:54px;max-width:220px;border:0">`
+    : `<span style="font-size:17px;font-weight:700;color:${NAVY}">${esc(s.company_name)}</span>`;
+  const addr = [s.company_address, s.company_website].filter(Boolean).map(esc).join(' &middot; ');
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f6f9;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151;-webkit-text-size-adjust:100%">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;padding:24px 10px"><tr><td align="center">
+<table width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #e5e9f0;border-top:3px solid ${NAVY};border-radius:6px">
+<tr><td style="padding:18px 28px 14px;border-bottom:1px solid #eef1f5">${logo}</td></tr>
+<tr><td style="padding:22px 28px 10px;font-size:14px;line-height:1.6;color:#374151">${inner}</td></tr>
+</table>
+<table width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px"><tr><td style="padding:14px 28px;font-size:11.5px;line-height:1.6;color:#8a94a3;text-align:center">
+<strong style="color:#6b7280">${esc(s.company_name)}</strong>${addr ? '<br>' + addr : ''}${appBase ? `<br>Mark attendance, apply for leave &amp; view payslips on your phone &ndash; <a href="${esc(appBase)}/install" style="color:${NAVY};text-decoration:underline">get the ${esc(s.company_name)} app</a>` : ''}
+</td></tr></table>
+</td></tr></table></body></html>`;
 }
 
 let transport = null;
@@ -196,7 +216,7 @@ async function getTemplate(key) {
 /** Render a named template (vars are HTML-escaped). override = {subject, body} for unsaved edits. Returns {subject, html}. */
 async function renderTemplate(key, vars = {}, override) {
   const s = await settings.all();
-  const all = { company_name: s.company_name, hr_name: s.hr_name, company_website: s.company_website, ...vars };
+  const all = { company_name: s.company_name, hr_name: s.hr_name || 'HR Team', company_website: s.company_website, ...vars };
   const t = override || (await getTemplate(key));
   const subject = renderTpl(t.subject, all).replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
   return { subject, html: renderTpl(t.body, all) };
