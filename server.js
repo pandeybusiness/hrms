@@ -100,6 +100,7 @@ app.use(require('./src/routes/payslip'));
 app.use(mw.staffOnly);
 app.use(require('./src/routes/recruitment'));
 app.use(require('./src/routes/offers'));
+app.use(require('./src/routes/bulk'));
 app.use(require('./src/routes/people'));
 app.use(require('./src/routes/time'));
 app.use(require('./src/routes/payroll'));

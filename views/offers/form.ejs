@@ -15,8 +15,13 @@
       <div class="f"><label>Offer valid till</label><input type="date" name="expiry_date" value="<%= offer.expiry_date || '' %>"></div>
       <div class="f"><label>Work location</label><input type="text" name="work_location" value="<%= offer.work_location || '' %>"></div>
       <div class="f"><label>Reporting to</label><input type="text" name="reporting_to" value="<%= offer.reporting_to || '' %>"></div>
+      <div class="f"><label>Letter template</label>
+        <select name="template_id"><option value="">Auto (by designation)<%= autoTpl ? ' → ' + autoTpl.name : '' %></option>
+        <% templates.forEach(function (t) { %><option value="<%= t.id %>" <%= offer.template_id == t.id ? 'selected' : '' %>><%= t.name %></option><% }) %></select></div>
+      <div class="f"><label>Candidate address</label><input type="text" name="candidate_address" value="<%= offer.candidate_address || '' %>"></div>
+      <div class="f"><label>OJT team target <span class="muted small">(ATL letters)</span></label><input type="text" name="ojt_team_target" value="<%= offer.ojt_team_target || '' %>" placeholder="10 admissions OR ₹10,00,000 total team revenue"></div>
     </div>
-    <p class="hint">Salary break-up is generated automatically from CTC using the percentages in Settings → Payroll.</p>
+    <p class="hint">The letter uses the template for this designation (Settings → Offer Letters). Changing the template regenerates the letter.</p>
   </div>
   <div class="card">
     <div class="card-h"><h2>Offer letter content</h2><button class="btn btn-sm btn-light" name="action" value="regen" data-confirm="Regenerate the letter from the template? Manual edits will be lost.">↻ Regenerate from template</button></div>
@@ -29,6 +34,7 @@
   </div>
   <div class="form-actions">
     <button class="btn btn-light" name="action" value="save">Save draft</button>
+    <button class="btn btn-light" formaction="/offers/preview-email" formtarget="_blank" data-keep>👁 Preview email</button>
     <button class="btn btn-green" name="action" value="send" data-confirm="Send this offer letter to <%= cand.email %>?">✉ Save &amp; send to candidate</button>
     <a href="/candidates/<%= cand.id %>" class="btn btn-light">Cancel</a>
   </div>

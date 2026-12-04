@@ -66,7 +66,10 @@ const locals = ah(async (req, res, next) => {
 
 function requireLogin(req, res, next) {
   if (!req.session.user) {
-    req.session.returnTo = req.originalUrl;
+    // Remember only real page visits (not favicon/assets/API calls) so login lands on a proper page
+    const isPage = req.method === 'GET' && !/\.[a-z0-9]{2,5}$/i.test(req.path) && !req.path.startsWith('/api/') && !/json/.test(req.get('accept') || '');
+    if (isPage) req.session.returnTo = req.originalUrl;
+    if (req.path.startsWith('/api/')) return res.status(401).json({ ok: false, message: 'Please log in again.' });
     return res.redirect('/login');
   }
   if (req.session.user.must_change_password && !['/profile', '/logout'].includes(req.path)) {

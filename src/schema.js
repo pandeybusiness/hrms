@@ -1,7 +1,7 @@
 'use strict';
 const db = require('./db');
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const T = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
 const TABLES = [
@@ -275,6 +275,16 @@ const TABLES = [
     active TINYINT(1) NOT NULL DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS offer_templates (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    match_keywords VARCHAR(255) NULL,
+    body MEDIUMTEXT NOT NULL,
+    is_default TINYINT(1) NOT NULL DEFAULT 0,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL
+  ) ${T}`,
   `CREATE TABLE IF NOT EXISTS email_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
     to_email VARCHAR(255) NOT NULL,
@@ -340,6 +350,13 @@ const DEFAULT_SETTINGS = {
   geofence_enabled: '1',
   geofence_tolerance: '25',
   geofence_max_accuracy: '200',
+  company_tagline: '',
+  signatory_name: '',
+  signatory_designation: '',
+  default_work_location: '',
+  working_days_text: 'Monday to Saturday',
+  working_hours_text: 'As per company policy',
+  employment_type_text: 'Full-Time',
 };
 
 /** Columns added after v1 (added only if missing, so it's safe on every start). */
@@ -357,6 +374,10 @@ const COLUMNS = [
   ['attendance', 'out_accuracy', 'INT NULL'],
   ['attendance', 'out_distance', 'INT NULL'],
   ['attendance', 'out_location', 'VARCHAR(150) NULL'],
+  ['offers', 'template_id', 'INT NULL'],
+  ['offers', 'candidate_address', 'VARCHAR(500) NULL'],
+  ['offers', 'ojt_team_target', 'VARCHAR(255) NULL'],
+  ['email_log', 'body', 'MEDIUMTEXT NULL'],
 ];
 
 async function addMissingColumns() {
@@ -386,6 +407,12 @@ async function migrate() {
       ['Leave Without Pay', 'LWP', 0, 0],
     ]) {
       await db.q('INSERT INTO leave_types (name, code, annual_quota, is_paid) VALUES (?,?,?,?)', lt);
+    }
+  }
+  if ((await db.val('SELECT COUNT(*) FROM offer_templates')) === 0) {
+    const { BUILTIN_TEMPLATES } = require('./offerTemplates');
+    for (const [name, kw, body, def] of BUILTIN_TEMPLATES) {
+      await db.q('INSERT INTO offer_templates (name, match_keywords, body, is_default) VALUES (?,?,?,?)', [name, kw, body, def]);
     }
   }
   await db.q(

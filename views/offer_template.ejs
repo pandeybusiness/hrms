@@ -1,0 +1,29 @@
+<%- include('partials/header') %>
+<p><a href="/settings?tab=offer">← All offer templates</a></p>
+<form method="post" action="/offer-templates/save" class="card">
+  <%- csrfField %><input type="hidden" name="id" value="<%= t.id || '' %>">
+  <div class="grid g3">
+    <div class="f"><label>Template name <span class="req">*</span></label><input type="text" name="name" value="<%= t.name || '' %>" required></div>
+    <div class="f"><label>Designation keywords (comma separated)</label><input type="text" name="match_keywords" value="<%= t.match_keywords || '' %>" placeholder="atl, team lead"></div>
+    <div class="f"><label>Preview as designation</label><input type="text" name="sample_designation" value="<%= (t.match_keywords || 'Academic Counsellor').split(',')[0].trim() %>"></div>
+  </div>
+  <label class="check"><input type="checkbox" name="active" value="1" <%= t.active ? 'checked' : '' %>> Active</label>
+  <div class="f mt"><label>Letter content (HTML) <span class="req">*</span></label><textarea name="body" class="code" style="min-height:420px"><%= t.body || '' %></textarea></div>
+  <p class="small muted">Placeholders: <% PLACEHOLDERS.forEach(function (p) { %><code>{{<%= p %>}}</code> <% }) %></p>
+  <div class="form-actions">
+    <button class="btn" name="action" value="save">Save template</button>
+    <button class="btn btn-light" formaction="/offer-templates/preview" formtarget="_blank" data-keep>👁 Preview letter</button>
+    <% if (t.id && !t.is_default) { %><button class="btn btn-light" name="action" value="delete" data-confirm="Delete this template?">Delete</button><% } %>
+  </div>
+</form>
+<% if (t.id) { %>
+<div class="card"><h2>Current letter (sample data)</h2><iframe src="about:blank" id="pv" style="width:100%;height:900px;border:1px solid #e5e7eb;border-radius:8px"></iframe></div>
+<script>
+(function () {
+  var f = document.querySelector('form'); var fd = new URLSearchParams(new FormData(f));
+  fetch('/offer-templates/preview', { method: 'POST', body: fd, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin' })
+    .then(function (r) { return r.text(); }).then(function (h) { document.getElementById('pv').srcdoc = h; });
+})();
+</script>
+<% } %>
+<%- include('partials/footer') %>

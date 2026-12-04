@@ -18,15 +18,36 @@ router.get('/offers', ah(async (req, res) => {
 
 async function form(res, offer, cand) {
   const departments = await db.q('SELECT * FROM departments ORDER BY name');
-  res.render('offers/form', { title: offer.id ? 'Edit Offer' : 'Create Offer Letter', offer, cand, departments });
+  const templates = await svc.offerTemplates();
+  const autoTpl = svc.matchTemplate(templates, offer.designation);
+  res.render('offers/form', { title: offer.id ? 'Edit Offer' : 'Create Offer Letter', offer, cand, departments, templates, autoTpl });
 }
+
+function offerData(b, cand) {
+  return {
+    candidate_id: cand.id, designation: U.str(b.designation, 150), department_id: U.intOrNull(b.department_id), work_location: U.str(b.work_location, 150),
+    reporting_to: U.str(b.reporting_to, 150), joining_date: U.dateOrNull(b.joining_date), ctc_annual: U.numOrNull(b.ctc_annual) || 0, expiry_date: U.dateOrNull(b.expiry_date),
+    template_id: U.intOrNull(b.template_id), candidate_address: U.str(b.candidate_address, 500) || null, ojt_team_target: U.str(b.ojt_team_target, 255) || null,
+  };
+}
+
+/** Opens in a new tab: exactly what the candidate will receive by email (+ the letter). */
+router.post('/offers/preview-email', ah(async (req, res) => {
+  const b = req.body;
+  const cand = await db.row('SELECT * FROM candidates WHERE id = ?', [b.candidate_id]);
+  if (!cand) return res.status(404).send('Candidate not found');
+  const data = offerData(b, cand);
+  const letter = String(b.body || '').trim() && b.action !== 'regen' ? String(b.body) : await svc.buildOfferBody(data, cand);
+  const mail = await mailer.renderTemplate('offer_letter', svc.offerEmailVars({ ...data, cand_name: cand.name }, `${svc.baseUrl(req)}/offer/PREVIEW`));
+  res.send(await mailer.previewPage({ to: cand.email, subject: mail.subject, html: mail.html, extra: `<h3 style="font-family:Arial">Offer letter (opens when the candidate clicks the button)</h3><div style="background:#fff;max-width:820px;margin:0 auto;padding:36px 44px;box-shadow:0 1px 4px #0002;font-family:Arial,sans-serif;font-size:14px;line-height:1.55">${letter}</div>` }));
+}));
 
 router.get('/offers/new', ah(async (req, res) => {
   const cand = await db.row('SELECT c.*, j.title job_title, j.department_id job_dept, j.location job_location FROM candidates c LEFT JOIN jobs j ON j.id = c.job_id WHERE c.id = ?', [req.query.candidate]);
   if (!cand) { flash(req, 'error', 'Select a candidate first.'); return res.redirect('/candidates'); }
   const validity = await settings.num('offer_validity_days', 7);
   form(res, {
-    candidate_id: cand.id, designation: cand.job_title || '', department_id: cand.job_dept, work_location: cand.job_location || '',
+    candidate_id: cand.id, designation: cand.job_title || '', department_id: cand.job_dept, work_location: cand.job_location || (await settings.get('default_work_location', '')) || '', candidate_address: cand.location || '',
     joining_date: U.addDays(U.ymd(), 15), ctc_annual: cand.expected_ctc || '', expiry_date: U.addDays(U.ymd(), validity), body: '',
   }, cand);
 }));
@@ -43,20 +64,19 @@ router.post('/offers/save', ah(async (req, res) => {
   const cand = await db.row('SELECT c.*, j.title job_title FROM candidates c LEFT JOIN jobs j ON j.id = c.job_id WHERE c.id = ?', [b.candidate_id]);
   if (!cand) return res.redirect('/offers');
   let id = U.intOrNull(b.id);
+  let ex = null;
   if (id) {
-    const ex = await db.row('SELECT * FROM offers WHERE id = ?', [id]);
+    ex = await db.row('SELECT * FROM offers WHERE id = ?', [id]);
     if (!ex || ex.status !== 'draft') { flash(req, 'error', 'Only draft offers can be edited.'); return res.redirect('/offers'); }
   }
-  const data = {
-    candidate_id: cand.id, designation: U.str(b.designation, 150), department_id: U.intOrNull(b.department_id), work_location: U.str(b.work_location, 150),
-    reporting_to: U.str(b.reporting_to, 150), joining_date: U.dateOrNull(b.joining_date), ctc_annual: U.numOrNull(b.ctc_annual) || 0, expiry_date: U.dateOrNull(b.expiry_date),
-  };
+  const data = offerData(b, cand);
   if (!data.designation || !data.joining_date || !data.ctc_annual) {
     flash(req, 'error', 'Designation, joining date and CTC are required.');
     return res.redirect(id ? `/offers/${id}/edit` : `/offers/new?candidate=${cand.id}`);
   }
   let body = String(b.body || '').trim();
-  if (!body || b.action === 'regen') body = await svc.buildOfferBody(data, cand);
+  const tplChanged = ex && String(ex.template_id || '') !== String(data.template_id || '');
+  if (!body || b.action === 'regen' || tplChanged) body = await svc.buildOfferBody(data, cand);
   data.body = body;
 
   if (id) await db.update('offers', data, id);
@@ -66,14 +86,7 @@ router.post('/offers/save', ah(async (req, res) => {
   }
 
   if (b.action === 'send') {
-    const tok = U.token(24);
-    await db.update('offers', { status: 'sent', token: tok, sent_at: U.nowSql() }, id);
-    await db.update('candidates', { status: 'offered', updated_at: U.nowSql() }, cand.id);
-    const r = await mailer.sendTemplate('offer_letter', cand.email, {
-      candidate_name: cand.name, designation: data.designation, ctc_annual: U.money(data.ctc_annual), joining_date: U.fdate(data.joining_date),
-      expiry_date: U.fdate(data.expiry_date) || 'the date mentioned in the letter', offer_link: `${svc.baseUrl(req)}/offer/${tok}`,
-    });
-    await svc.logActivity(cand.id, req.session.user.id, `Offer letter sent to ${cand.email}${r.ok ? '' : ' (email failed: ' + r.error + ')'}`);
+    const r = await svc.sendOffer(id, req);
     flash(req, r.ok ? 'success' : 'warning', r.ok ? 'Offer letter emailed to the candidate.' : `Offer marked as sent but email failed: ${r.error}. Share the link manually.`);
     return res.redirect(`/offers/${id}`);
   }
@@ -94,10 +107,7 @@ router.get('/offers/:id', ah(async (req, res) => {
 router.post('/offers/:id/resend', ah(async (req, res) => {
   const o = await db.row('SELECT o.*, c.name cand_name, c.email cand_email FROM offers o JOIN candidates c ON c.id = o.candidate_id WHERE o.id = ?', [req.params.id]);
   if (o && o.status === 'sent') {
-    const r = await mailer.sendTemplate('offer_letter', o.cand_email, {
-      candidate_name: o.cand_name, designation: o.designation, ctc_annual: U.money(o.ctc_annual), joining_date: U.fdate(o.joining_date),
-      expiry_date: U.fdate(o.expiry_date), offer_link: `${svc.baseUrl(req)}/offer/${o.token}`,
-    });
+    const r = await mailer.sendTemplate('offer_letter', o.cand_email, svc.offerEmailVars(o, `${svc.baseUrl(req)}/offer/${o.token}`));
     flash(req, r.ok ? 'success' : 'error', r.ok ? 'Offer email re-sent.' : `Email failed: ${r.error}`);
   }
   res.redirect(`/offers/${req.params.id}`);

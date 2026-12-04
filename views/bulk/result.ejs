@@ -1,0 +1,14 @@
+<%- include('../partials/header') %>
+<div class="alert alert-<%= done ? 'success' : 'error' %>"><%= done %> of <%= results.length %> row(s) imported.</div>
+<div class="card table-wrap">
+  <table class="t">
+    <tr><th>#</th><th>Name</th><th>Designation</th><th>Email</th><th>Result</th><th></th></tr>
+    <% results.forEach(function (r, i) { %><tr>
+      <td><%= i + 1 %></td><td><b><%= r.name %></b></td><td><%= r.designation %></td><td class="small"><%= r.email || '—' %></td>
+      <td><%- u.badge(r.status === 'ok' ? 'active' : r.status === 'warn' ? 'pending' : 'failed', r.status === 'ok' ? 'Done' : r.status === 'warn' ? 'Check' : r.status === 'skipped' ? 'Skipped' : 'Error') %> <span class="small"><%= r.message %></span></td>
+      <td><% if (r.link) { %><a href="<%= r.link %>" class="btn btn-sm btn-light">Open</a><% } %></td>
+    </tr><% }) %>
+  </table>
+</div>
+<div class="form-actions"><a href="<%= opts.mode === 'offer' ? '/offers' : '/onboarding' %>" class="btn"><%= opts.mode === 'offer' ? 'Go to Offer Letters' : 'Go to Onboarding' %></a><a href="/bulk" class="btn btn-light">Add more</a></div>
+<%- include('../partials/footer') %>

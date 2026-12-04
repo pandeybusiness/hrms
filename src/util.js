@@ -160,3 +160,61 @@ module.exports = {
   esc, token, tempPassword, ymd, nowSql, hms, parseDate, addDays, fdate, fdatetime, monthLabel, daysInMonth,
   inr, money, amountInWords, renderTpl, CANDIDATE_STATUSES, badge, isEmail, str, numOrNull, intOrNull, dateOrNull, round2, MONTHS_LONG, distanceM,
 };
+
+/* ---- Bulk import parsing ---- */
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+const mkDate = (y, m, d) => {
+  if (y < 100) y += 2000;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+/** Accepts 2026-12-07, 07/12/2026, 7-12-26, 07 December 2026, 7 Dec 2026, December 7, 2026, Excel serial 46363. */
+function parseAnyDate(v) {
+  const s = String(v ?? '').trim().replace(/,/g, ' ').replace(/\s+/g, ' ');
+  if (!s) return null;
+  let m;
+  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return mkDate(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) return mkDate(+m[3], +m[2], +m[1]);
+  if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?[ -]([a-z]+)[ -](\d{2,4})$/i)) && MON[m[2].slice(0, 4).toLowerCase()] !== undefined) return mkDate(+m[3], MON[m[2].slice(0, 4).toLowerCase()], +m[1]);
+  if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?[ -]([a-z]+)[ -](\d{2,4})$/i)) && MON[m[2].slice(0, 3).toLowerCase()]) return mkDate(+m[3], MON[m[2].slice(0, 3).toLowerCase()], +m[1]);
+  if ((m = s.match(/^([a-z]+) (\d{1,2})(?:st|nd|rd|th)? (\d{4})$/i)) && MON[m[1].slice(0, 3).toLowerCase()]) return mkDate(+m[3], MON[m[1].slice(0, 3).toLowerCase()], +m[2]);
+  if (/^\d{5}$/.test(s)) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Number(s) * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+  return null;
+}
+/** "₹36,000" / "36000.50" / "Rs 3.6 L" → number (L/lakh and k supported). */
+function parseAmount(v) {
+  const s = String(v ?? '').toLowerCase().replace(/rs\.?|inr|₹|,|\s/g, '');
+  const m = s.match(/^(\d+(?:\.\d+)?)(k|l|lakh|lac|lpa)?/);
+  if (!m) return null;
+  let n = Number(m[1]);
+  if (m[2] === 'k') n *= 1000;
+  else if (m[2]) n *= 100000;
+  return n;
+}
+/** Split pasted text (tab-separated from Excel/Sheets, or CSV) into rows of cells. */
+function parseTable(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n').filter((l) => l.trim());
+  const tab = lines.some((l) => l.includes('\t'));
+  return lines.map((line) => {
+    if (tab) return line.split('\t').map((c) => c.trim());
+    const out = [];
+    let cur = '';
+    let q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) {
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',') { out.push(cur.trim()); cur = ''; } else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  });
+}
+module.exports.parseAnyDate = parseAnyDate;
+module.exports.parseAmount = parseAmount;
+module.exports.parseTable = parseTable;

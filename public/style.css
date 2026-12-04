@@ -140,3 +140,4 @@ body.public{background:#f8fafc}
   body,body.public{background:#fff}.content,.pub-main{padding:0;max-width:none}
   .paper{border:0;box-shadow:none;padding:0;max-width:none}
 }
+label.box{border:1px solid var(--bd);border-radius:8px;padding:12px;align-items:flex-start;cursor:pointer;background:#fff}label.box input{margin-top:4px}

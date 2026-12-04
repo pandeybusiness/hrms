@@ -17,6 +17,11 @@ router.get('/logo', ah(async (req, res) => {
 }));
 
 const ICON_SIZES = [180, 192, 512];
+router.get('/favicon.ico', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=604800');
+  res.type('image/png').send(require('../icon').appIconPng(192));
+});
+
 router.get('/app-icon-:size.png', (req, res) => {
   const size = parseInt(req.params.size, 10);
   if (!ICON_SIZES.includes(size)) return res.status(404).end();

@@ -67,7 +67,7 @@ router.post('/login', ah(async (req, res) => {
   }
   await db.update('users', { last_login: U.nowSql() }, user.id);
   const returnTo = await startSession(req, user, !!req.body.remember);
-  res.redirect(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
+  res.redirect(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !/\.[a-z0-9]{2,5}($|\?)/i.test(returnTo) ? returnTo : '/');
 }));
 
 router.all('/logout', (req, res) => {

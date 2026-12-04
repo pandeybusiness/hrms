@@ -105,29 +105,106 @@ ${rows.map((r) => `<tr><td ${td}>${r[0]}</td><td ${tdr}>${U.inr(r[1])}</td><td $
 
 /* ---------------- Offers ---------------- */
 
-async function buildOfferBody(offer, candidate) {
+/** Active offer templates, default first. */
+async function offerTemplates() {
+  return db.q('SELECT * FROM offer_templates WHERE active = 1 ORDER BY is_default DESC, name');
+}
+
+/** Pick the template whose keywords match the designation (longest keyword wins), else the default. */
+function matchTemplate(templates, designation) {
+  const d = ` ${String(designation || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  let best = null;
+  let bestLen = 0;
+  for (const t of templates) {
+    for (const kw of String(t.match_keywords || '').split(',')) {
+      const k = kw.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (k && d.includes(` ${k} `) && k.length > bestLen) { best = t; bestLen = k.length; }
+    }
+  }
+  return best || templates.find((t) => t.is_default) || templates[0] || null;
+}
+
+async function resolveTemplate(templateId, designation) {
+  const list = await offerTemplates();
+  if (templateId) {
+    const t = list.find((x) => String(x.id) === String(templateId)) || (await db.row('SELECT * FROM offer_templates WHERE id = ?', [templateId]));
+    if (t) return t;
+  }
+  return matchTemplate(list, designation);
+}
+
+const dmy = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+
+function letterheadHtml(s) {
+  const logo = s.company_logo_url ? `<img src="${U.esc(s.company_logo_url)}" alt="" style="max-height:56px;margin-bottom:4px"><br>` : '';
+  return `<div style="text-align:center;border-bottom:2px solid #2b6cb0;padding-bottom:8px;margin-bottom:16px">${logo}<div style="font-size:26px;font-weight:800;color:#1f3b63;letter-spacing:.5px">${U.esc(String(s.company_name || '').toUpperCase())}</div>${s.company_tagline ? `<div style="font-style:italic;color:#6b7280;font-size:13px">${U.esc(s.company_tagline)}</div>` : ''}</div>`;
+}
+
+/** Build the offer letter HTML from a template (offer.template_id, or auto-picked by designation). */
+async function buildOfferBody(offer, candidate, tplOverride) {
   const s = await settings.all();
+  const tpl = tplOverride || (await resolveTemplate(offer.template_id, offer.designation));
   const dept = offer.department_id ? await db.val('SELECT name FROM departments WHERE id = ?', [offer.department_id]) : '';
   const sp = await salarySplit(offer.ctc_annual);
   const vars = {
-    date: U.fdate(U.ymd()),
+    letterhead: letterheadHtml(s),
+    date: dmy(U.ymd()),
     candidate_name: candidate.name,
     candidate_first_name: String(candidate.name).split(' ')[0],
     candidate_email: candidate.email,
+    candidate_address: offer.candidate_address || candidate.location || '',
     designation: offer.designation,
     department: dept || '-',
-    joining_date: U.fdate(offer.joining_date),
-    work_location: offer.work_location || s.company_address || '-',
+    joining_date: dmy(offer.joining_date),
+    work_location: offer.work_location || s.default_work_location || s.company_address || '-',
+    employment_type: s.employment_type_text || 'Full-Time',
+    working_days: s.working_days_text || 'Monday to Saturday',
+    working_hours: s.working_hours_text || 'As per company policy',
     reporting_to: offer.reporting_to || 'your reporting manager',
     ctc_annual: U.money(offer.ctc_annual),
+    ctc_monthly: U.money(U.round2(Number(offer.ctc_annual || 0) / 12)),
     ctc_words: U.amountInWords(offer.ctc_annual),
-    expiry_date: U.fdate(offer.expiry_date),
+    ojt_team_target: offer.ojt_team_target || 'Team target as assigned by the management',
+    expiry_date: U.fdate(offer.expiry_date) || 'the date communicated by HR',
     company_name: s.company_name,
+    company_name_upper: String(s.company_name || '').toUpperCase(),
+    company_tagline: s.company_tagline,
     company_address: s.company_address,
     hr_name: s.hr_name,
+    signatory_name: s.signatory_name || s.hr_name,
+    signatory_designation: s.signatory_designation || 'HR',
     salary_table: salaryTableHtml(sp),
   };
-  return U.renderTpl(s.offer_template, vars, ['salary_table']);
+  return U.renderTpl(tpl ? tpl.body : s.offer_template, vars, ['salary_table', 'letterhead']);
+}
+
+/** Mark a draft offer as sent and email the candidate. Returns the mail result. */
+async function sendOffer(offerId, req) {
+  const o = await db.row('SELECT o.*, c.name cand_name, c.email cand_email FROM offers o JOIN candidates c ON c.id = o.candidate_id WHERE o.id = ?', [offerId]);
+  const tok = o.token || U.token(24);
+  await db.update('offers', { status: 'sent', token: tok, sent_at: U.nowSql() }, o.id);
+  await db.update('candidates', { status: 'offered', updated_at: U.nowSql() }, o.candidate_id);
+  const r = await mailer.sendTemplate('offer_letter', o.cand_email, offerEmailVars(o, `${baseUrl(req)}/offer/${tok}`));
+  await logActivity(o.candidate_id, req?.session?.user?.id, `Offer letter sent to ${o.cand_email}${r.ok ? '' : ' (email failed: ' + r.error + ')'}`);
+  return r;
+}
+
+function offerEmailVars(o, link) {
+  return {
+    candidate_name: o.cand_name, designation: o.designation, ctc_annual: U.money(o.ctc_annual), joining_date: U.fdate(o.joining_date),
+    expiry_date: U.fdate(o.expiry_date) || 'the date mentioned in the letter', offer_link: link,
+  };
+}
+
+/** Create / replace an employee's salary structure from annual CTC. */
+async function saveSalaryFromCtc(empId, ctcAnnual, effectiveFrom) {
+  const sp = await salarySplit(ctcAnnual);
+  await db.q(
+    `INSERT INTO salary_structures (employee_id, ctc_annual, basic, hra, conveyance, medical, special, effective_from, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE ctc_annual = VALUES(ctc_annual), basic = VALUES(basic), hra = VALUES(hra),
+     conveyance = VALUES(conveyance), medical = VALUES(medical), special = VALUES(special), effective_from = VALUES(effective_from), updated_at = VALUES(updated_at)`,
+    [empId, ctcAnnual, sp.basic, sp.hra, sp.conveyance, sp.medical, sp.special, effectiveFrom || null, U.nowSql()]
+  );
 }
 
 /** Candidate accepted the offer → create employee (auto ID), start onboarding, send emails. */
@@ -440,7 +517,7 @@ async function generateRun(run, { refreshLop = true } = {}) {
 }
 
 module.exports = {
-  baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer,
+  baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, resolveTemplate, sendOffer, offerEmailVars, saveSalaryFromCtc,
   sendOnboardingLink, activateEmployee, leaveDays, leaveBalances, markLeaveAttendance, autoLop, computeSlip, generateRun, weeklyOffs,
   punch, punchRules, nearest,
 };

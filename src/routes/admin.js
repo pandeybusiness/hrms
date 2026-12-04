@@ -6,8 +6,8 @@ const U = require('../util');
 const settings = require('../settings');
 const mailer = require('../mailer');
 const svc = require('../services');
-const { DEFAULT_OFFER_TEMPLATE } = require('../schema');
 const { ah, flash, adminOnly, upload, fileOf, saveFile } = require('../middleware');
+const { PLACEHOLDERS } = require('../offerTemplates');
 
 /** Email providers: picking one pre-fills SMTP host/port/security. */
 const MAIL_PROVIDERS = {
@@ -21,6 +21,7 @@ const TABS = {
   general: ['company_name', 'company_address', 'company_phone', 'company_website', 'company_logo_url', 'hr_name', 'hr_email', 'weekly_off', 'offer_validity_days'],
   employee_id: ['emp_prefix', 'emp_padding', 'emp_next_seq'],
   email: ['smtp_provider', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'mail_from_email', 'mail_from_name'],
+  offer: ['company_tagline', 'signatory_name', 'signatory_designation', 'default_work_location', 'employment_type_text', 'working_days_text', 'working_hours_text', 'offer_validity_days'],
   payroll: ['salary_basic_pct', 'salary_hra_pct', 'salary_conveyance', 'salary_medical', 'pf_rate', 'pf_wage_cap', 'esi_emp_rate', 'esi_er_rate', 'esi_limit', 'pt_amount', 'pt_threshold'],
 };
 
@@ -28,7 +29,8 @@ router.get('/settings', adminOnly, ah(async (req, res) => {
   const tab = ['general', 'employee_id', 'email', 'payroll', 'offer', 'templates'].includes(req.query.tab) ? req.query.tab : 'general';
   const templates = {};
   for (const k of Object.keys(mailer.TEMPLATES)) templates[k] = { ...(await mailer.getTemplate(k)), label: mailer.TEMPLATES[k].label };
-  res.render('settings', { title: 'Settings', tab, MAIL_PROVIDERS, templates, previewCode: await svc.previewEmpCode() });
+  const offerTpls = tab === 'offer' ? await db.q('SELECT * FROM offer_templates ORDER BY is_default DESC, active DESC, name') : [];
+  res.render('settings', { title: 'Settings', tab, MAIL_PROVIDERS, templates, offerTpls, previewCode: await svc.previewEmpCode() });
 }));
 
 router.post('/settings', adminOnly, ah(async (req, res) => {
@@ -46,8 +48,6 @@ router.post('/settings', adminOnly, ah(async (req, res) => {
       if (b.smtp_pass) await settings.set('smtp_pass', b.smtp_pass.replace(/\s+/g, b.smtp_provider === 'gmail' ? '' : ' ').trim());
       await settings.set('mail_enabled', b.mail_enabled ? '1' : '0');
     }
-  } else if (tab === 'offer') {
-    await settings.set('offer_template', b.reset ? DEFAULT_OFFER_TEMPLATE : String(b.offer_template || ''));
   } else if (tab === 'templates') {
     const key = b.key;
     if (mailer.TEMPLATES[key]) {
@@ -72,6 +72,65 @@ router.post('/settings/test-email', adminOnly, ah(async (req, res) => {
   });
   flash(req, r.ok ? 'success' : 'error', r.ok ? `Test email sent to ${to}.` : `Email failed: ${r.error}`);
   res.redirect('/settings?tab=email');
+}));
+
+/* ================= EMAIL TEMPLATE PREVIEW ================= */
+
+router.get('/settings/templates/:key/preview', adminOnly, ah(async (req, res) => {
+  if (!mailer.TEMPLATES[req.params.key]) return res.status(404).send('Unknown template');
+  const m = await mailer.renderTemplate(req.params.key, mailer.SAMPLE_VARS);
+  res.send(await mailer.previewPage({ to: mailer.SAMPLE_VARS.candidate_email, subject: m.subject, html: m.html, note: mailer.TEMPLATES[req.params.key].label + ' · sample data' }));
+}));
+
+/** Preview unsaved edits (form posts here with formtarget=_blank). */
+router.post('/settings/templates/preview', adminOnly, ah(async (req, res) => {
+  const key = req.body.key;
+  if (!mailer.TEMPLATES[key]) return res.status(404).send('Unknown template');
+  const m = await mailer.renderTemplate(key, mailer.SAMPLE_VARS, { subject: String(req.body.subject || ''), body: String(req.body.body || '') });
+  res.send(await mailer.previewPage({ to: mailer.SAMPLE_VARS.candidate_email, subject: m.subject, html: m.html, note: 'unsaved changes · sample data' }));
+}));
+
+/* ================= OFFER LETTER TEMPLATES ================= */
+
+const SAMPLE_OFFER = { designation: 'Academic Counsellor', department_id: null, joining_date: U.addDays(U.ymd(), 7), ctc_annual: 384000, expiry_date: U.addDays(U.ymd(), 5), candidate_address: 'Sector 62, Noida, Uttar Pradesh' };
+const SAMPLE_CAND = { name: 'Ravi Kumar', email: 'ravi@example.com', location: 'Noida' };
+
+router.get('/offer-templates/new', adminOnly, (req, res) => res.render('offer_template', { title: 'New Offer Template', t: { active: 1 }, PLACEHOLDERS }));
+
+router.get('/offer-templates/:id', adminOnly, ah(async (req, res) => {
+  const t = await db.row('SELECT * FROM offer_templates WHERE id = ?', [req.params.id]);
+  if (!t) return res.redirect('/settings?tab=offer');
+  res.render('offer_template', { title: `Offer Template – ${t.name}`, t, PLACEHOLDERS });
+}));
+
+router.post('/offer-templates/preview', adminOnly, ah(async (req, res) => {
+  const sampleDept = await db.row("SELECT id FROM departments WHERE name LIKE '%Sales%' ORDER BY id LIMIT 1");
+  const body = await svc.buildOfferBody({ ...SAMPLE_OFFER, designation: U.str(req.body.sample_designation, 150) || SAMPLE_OFFER.designation, department_id: sampleDept ? sampleDept.id : null }, SAMPLE_CAND, { body: String(req.body.body || '') });
+  res.send(`<!doctype html><html><head><meta charset="utf-8"><title>Offer letter preview</title><link rel="stylesheet" href="/style.css"></head><body style="background:#e5e7eb;padding:20px"><div class="paper" style="max-width:820px;margin:0 auto">${body}</div></body></html>`);
+}));
+
+router.post('/offer-templates/save', adminOnly, ah(async (req, res) => {
+  const b = req.body;
+  const id = U.intOrNull(b.id);
+  if (b.action === 'delete' && id) {
+    const t = await db.row('SELECT * FROM offer_templates WHERE id = ?', [id]);
+    if (t && t.is_default) { flash(req, 'error', 'Make another template the default before deleting this one.'); return res.redirect(`/offer-templates/${id}`); }
+    await db.q('DELETE FROM offer_templates WHERE id = ?', [id]);
+    flash(req, 'success', 'Template deleted.');
+    return res.redirect('/settings?tab=offer');
+  }
+  if (b.action === 'default' && id) {
+    await db.q('UPDATE offer_templates SET is_default = (id = ?)', [id]);
+    flash(req, 'success', 'Default template updated.');
+    return res.redirect('/settings?tab=offer');
+  }
+  const data = { name: U.str(b.name, 150), match_keywords: U.str(b.match_keywords, 255), body: String(b.body || ''), active: b.active ? 1 : 0, updated_at: U.nowSql() };
+  if (!data.name || !data.body.trim()) { flash(req, 'error', 'Name and letter content are required.'); return res.redirect(id ? `/offer-templates/${id}` : '/offer-templates/new'); }
+  let newId = id;
+  if (id) await db.update('offer_templates', data, id);
+  else newId = await db.insert('offer_templates', data);
+  flash(req, 'success', 'Template saved.');
+  res.redirect(`/offer-templates/${newId}`);
 }));
 
 /* ================= LOGO ================= */
@@ -187,8 +246,15 @@ router.post('/users', adminOnly, ah(async (req, res) => {
 /* ================= EMAIL LOG ================= */
 
 router.get('/email-log', ah(async (req, res) => {
-  const logs = await db.q('SELECT * FROM email_log ORDER BY id DESC LIMIT 300');
+  const logs = await db.q('SELECT id, to_email, subject, template, status, error, created_at, body IS NOT NULL has_body FROM email_log ORDER BY id DESC LIMIT 300');
   res.render('email_log', { title: 'Email Log', logs });
+}));
+
+router.get('/email-log/:id', ah(async (req, res) => {
+  const l = await db.row('SELECT * FROM email_log WHERE id = ?', [req.params.id]);
+  if (!l) return res.redirect('/email-log');
+  if (!l.body) return res.send('<p style="font-family:Arial;padding:20px">The content of this email was not stored (sent before email previews were added).</p>');
+  res.send(await mailer.previewPage({ to: l.to_email, subject: l.subject, html: l.body, note: `${l.status} · ${U.fdatetime(l.created_at)}` }));
 }));
 
 module.exports = router;

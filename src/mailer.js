@@ -134,10 +134,10 @@ async function getTransport() {
   return transport;
 }
 
-async function log(to, subject, template, status, error) {
+async function log(to, subject, template, status, error, body) {
   try {
-    await db.q('INSERT INTO email_log (to_email, subject, template, status, error) VALUES (?,?,?,?,?)', [
-      String(to).slice(0, 255), String(subject).slice(0, 255), template || null, status, error ? String(error).slice(0, 2000) : null,
+    await db.q('INSERT INTO email_log (to_email, subject, template, status, error, body) VALUES (?,?,?,?,?,?)', [
+      String(to).slice(0, 255), String(subject).slice(0, 255), template || null, status, error ? String(error).slice(0, 2000) : null, body || null,
     ]);
   } catch (e) {
     console.error('email_log failed', e.message);
@@ -150,7 +150,7 @@ async function sendMail({ to, cc, subject, html, template }) {
   if (!recipients.length) return { ok: false, error: 'No valid recipient' };
   const s = await settings.all();
   if (s.mail_enabled !== '1' || !s.smtp_host || !s.smtp_user) {
-    await log(recipients.join(', '), subject, template, 'skipped', 'Email is disabled or SMTP not configured (Settings → Email)');
+    await log(recipients.join(', '), subject, template, 'skipped', 'Email is disabled or SMTP not configured (Settings → Email)', html);
     return { ok: false, error: 'Email not configured' };
   }
   try {
@@ -164,11 +164,11 @@ async function sendMail({ to, cc, subject, html, template }) {
       html: await layout(html),
       text: html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&'),
     });
-    await log(recipients.join(', '), subject, template, 'sent');
+    await log(recipients.join(', '), subject, template, 'sent', null, html);
     return { ok: true };
   } catch (e) {
     console.error('Mail error:', e.message);
-    await log(recipients.join(', '), subject, template, 'failed', e.message);
+    await log(recipients.join(', '), subject, template, 'failed', e.message, html);
     return { ok: false, error: e.message };
   }
 }
@@ -182,14 +182,39 @@ async function getTemplate(key) {
   };
 }
 
-/** Send a named template. vars are HTML-escaped. */
-async function sendTemplate(key, to, vars = {}, opts = {}) {
+/** Render a named template (vars are HTML-escaped). override = {subject, body} for unsaved edits. Returns {subject, html}. */
+async function renderTemplate(key, vars = {}, override) {
   const s = await settings.all();
   const all = { company_name: s.company_name, hr_name: s.hr_name, company_website: s.company_website, ...vars };
-  const t = await getTemplate(key);
+  const t = override || (await getTemplate(key));
   const subject = renderTpl(t.subject, all).replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
-  const html = renderTpl(t.body, all);
+  return { subject, html: renderTpl(t.body, all) };
+}
+
+/** Send a named template. vars are HTML-escaped. */
+async function sendTemplate(key, to, vars = {}, opts = {}) {
+  const { subject, html } = await renderTemplate(key, vars);
   return sendMail({ to, cc: opts.cc, subject, html, template: key });
+}
+
+/** Sample values used to preview templates in Settings. */
+const SAMPLE_VARS = {
+  candidate_name: 'Ravi Kumar', candidate_email: 'ravi@example.com', candidate_phone: '98765 43210', job_title: 'Academic Counsellor',
+  round_name: 'HR Round', interview_datetime: '08 Dec 2026, 11:00 AM', duration: '30', mode: 'In-person', location: 'Noida office', interviewer: 'Priya Sharma',
+  designation: 'Academic Counsellor', ctc_annual: '₹3,84,000.00', joining_date: '15 Dec 2026', expiry_date: '12 Dec 2026', offer_link: 'https://hrms.custin.in/offer/sample',
+  emp_code: 'IE0001', onboarding_link: 'https://hrms.custin.in/onboard/sample', login_email: 'ravi@example.com', temp_password: 'Temp@1234', login_url: 'https://hrms.custin.in/login',
+  employee_name: 'Ravi Kumar', leave_type: 'Casual Leave', from_date: '10 Dec 2026', to_date: '11 Dec 2026', days: '2', status: 'approved', note: 'Enjoy your time off.',
+  month: 'November 2026', net_pay: '₹29,450.00', payslip_link: 'https://hrms.custin.in/payslip/1', link: 'https://hrms.custin.in/', remarks: 'Looking forward to joining', extra: 'Employee ID IE0001 has been generated.',
+};
+
+/** Full HTML page showing an email exactly as it is sent (subject + branded layout). */
+async function previewPage({ to, subject, html, extra = '', note = '' }) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Email preview – ${esc(subject)}</title><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#e5e7eb;font-family:Segoe UI,Arial,sans-serif">
+<div style="max-width:640px;margin:20px auto 0;background:#fff;border-radius:10px;padding:14px 18px;font-size:14px;box-shadow:0 1px 3px #0002">
+<div style="color:#6b7280;font-size:12px;text-transform:uppercase;letter-spacing:.5px">Email preview${note ? ' · ' + esc(note) : ''}</div>
+${to ? `<div><b>To:</b> ${esc(to)}</div>` : ''}<div><b>Subject:</b> ${esc(subject)}</div></div>
+${await layout(html)}${extra ? `<div style="padding:10px 16px 40px">${extra}</div>` : ''}</body></html>`;
 }
 
 /** Fire-and-forget variant used inside request handlers (result is in the Email Log). */
@@ -204,4 +229,4 @@ async function hrRecipients() {
   return rows.map((r) => r.email);
 }
 
-module.exports = { TEMPLATES, sendMail, sendTemplate, queueTemplate, hrRecipients, getTemplate };
+module.exports = { TEMPLATES, SAMPLE_VARS, sendMail, sendTemplate, renderTemplate, previewPage, layout, queueTemplate, hrRecipients, getTemplate };

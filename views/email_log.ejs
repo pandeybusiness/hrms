@@ -2,11 +2,12 @@
 <div class="card table-wrap">
   <% if (!logs.length) { %><div class="empty">No emails sent yet.</div><% } else { %>
   <table class="t">
-    <tr><th>Time</th><th>To</th><th>Subject</th><th>Template</th><th>Status</th><th>Error</th></tr>
+    <tr><th>Time</th><th>To</th><th>Subject</th><th>Template</th><th>Status</th><th>Error</th><th></th></tr>
     <% logs.forEach(function (l) { %><tr>
       <td class="nowrap"><%= u.fdatetime(l.created_at) %></td><td><%= l.to_email %></td><td><%= l.subject %></td><td class="small"><%= l.template || '' %></td>
       <td><%- u.badge(l.status === 'sent' ? 'sent' : l.status === 'skipped' ? 'pending' : 'failed', l.status) %></td>
       <td class="small" style="max-width:320px;color:var(--red)"><%= l.error || '' %></td>
+      <td><% if (l.has_body) { %><a href="/email-log/<%= l.id %>" target="_blank" class="btn btn-sm btn-light">👁 View</a><% } %></td>
     </tr><% }) %>
   </table><% } %>
 </div>

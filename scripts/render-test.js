@@ -32,7 +32,13 @@ const cases = [
   ['candidates/view.ejs', { c: cand, interviews: [{ id: 1, round_name: 'HR', scheduled_at: '2026-12-05 11:00:00', duration_min: 30, mode: 'Phone', status: 'completed', result: 'pass', rating: 4, feedback: 'good' }, { id: 2, round_name: 'Tech', scheduled_at: '2026-12-06 11:00:00', duration_min: 30, mode: 'Phone', status: 'scheduled', result: 'pending' }], offers: [{ id: 1, designation: 'Dev', ctc_annual: 600000, joining_date: '2026-12-15', status: 'sent' }], activity: [{ action: 'x', created_at: '2026-12-01 10:00:00', user_name: 'A' }], employee: { id: 5, emp_code: 'CUS0001', status: 'onboarding' }, jobs: [], staff: [{ name: 'A', email: 'a@x' }] }],
   ['interviews/list.ejs', { interviews: [{ id: 1, candidate_id: 1, cand_name: 'R', scheduled_at: '2026-12-05 11:00:00', round_name: 'HR', mode: 'Phone', status: 'scheduled', result: 'pending' }], when: 'upcoming' }],
   ['offers/list.ejs', { offers: [{ id: 1, candidate_id: 1, cand_name: 'R', designation: 'Dev', ctc_annual: 1, joining_date: '2026-12-15', status: 'sent' }], st: null }],
-  ['offers/form.ejs', { offer: { body: '<p>hi</p>', candidate_id: 1 }, cand, departments: [] }],
+  ['offers/form.ejs', { offer: { body: '<p>hi</p>', candidate_id: 1, template_id: 2 }, cand, departments: [], templates: [{ id: 2, name: 'ATL' }], autoTpl: { id: 2, name: 'ATL' } }],
+  ['offers/form.ejs', { offer: { candidate_id: 1 }, cand, departments: [], templates: [], autoTpl: null }],
+  ['offer_template.ejs', { t: { active: 1 }, PLACEHOLDERS: ['a'] }],
+  ['offer_template.ejs', { t: { id: 1, name: 'ATL', match_keywords: 'atl, team lead', body: '<p>x</p>', active: 1, is_default: 0 }, PLACEHOLDERS: ['a'] }],
+  ['bulk/form.ejs', { departments: [{ id: 1, name: 'Sales' }], text: '', opts: { mode: 'offer', salary_type: 'monthly', department_id: 1, work_location: '', expiry_days: 7, send: false, ojt_team_target: '' } }],
+  ['bulk/form.ejs', { departments: [], text: 'a', hasHeader: true, nextCode: 'IE0001', rows: [{ name: 'R', designation: 'ATL', email: 'r@x.com', phone: '9', ctc_annual: 540000, doj: '2026-12-07', errors: [], warnings: ['w'], template: { name: 'ATL' } }, { name: 'S', designation: 'C', email: '', salaryRaw: 'x', dojRaw: 'y', ctc_annual: 0, doj: null, errors: ['e'], warnings: [], template: null }], opts: { mode: 'employee', salary_type: 'monthly', department_id: null, work_location: '', expiry_days: 7, send: true, ojt_team_target: '' } }],
+  ['bulk/result.ejs', { done: 1, opts: { mode: 'offer' }, results: [{ name: 'R', designation: 'ATL', email: 'r@x', status: 'ok', message: 'ok', link: '/offers/1' }, { name: 'S', status: 'skipped', message: 'e' }] }],
   ['offers/view.ejs', { offer: { id: 1, cand_name: 'R', designation: 'D', ctc_annual: 1, status: 'accepted', body: '<p>x</p>', signature_name: 'R', responded_at: '2026-12-02 10:00:00' }, emp: { id: 5, emp_code: 'C' }, link: 'http://x' }],
   ['public/careers.ejs', { user: null, jobs: [{ id: 1, title: 'Dev', dept: 'Eng', location: 'Noida' }] }],
   ['public/job.ejs', { user: null, job: { id: 1, title: 'Dev', openings: 1, description: 'desc' }, old: {} }],
@@ -59,13 +65,13 @@ const cases = [
   ['locations.ejs', { locations: [{ id: 1, name: 'HQ', address: 'Noida', latitude: 28.6, longitude: 77.3, radius_m: 150, emps: 2, active: 1 }], edit: null, anywhere: [emp] }],
   ['locations.ejs', { locations: [], edit: { id: 1, name: 'HQ', latitude: 28.6, longitude: 77.3, radius_m: 150, active: 1 }, anywhere: [] }],
   ['attendance/daily.ejs', { date: '2026-12-04', employees: [{ ...emp, status: 'present', check_in: '09:00:00', check_out: '18:00:00', in_lat: 28.6, in_lng: 77.3, in_location: 'HQ', in_distance: 12, out_lat: 28.6, out_lng: 77.3 }], ATT_STATUSES: { present: 'Present' }, holiday: null, isOff: false }],
-  ['email_log.ejs', { logs: [{ created_at: '2026-12-01 10:00:00', to_email: 'a', subject: 's', status: 'failed', error: 'e' }] }],
+  ['email_log.ejs', { logs: [{ created_at: '2026-12-01 10:00:00', to_email: 'a', subject: 's', status: 'failed', error: 'e', id: 3, has_body: 1 }] }],
 ];
 ['profile', 'documents', 'salary', 'onboarding', 'account', 'leaves', 'exit'].forEach((tab) => {
   cases.push(['employees/view.ejs', { emp, tab, departments: [], docs: [{ id: 1, doc_type: 'Passport size photo', original_name: 'p.jpg', size: 2048, uploaded_by: 'employee', created_at: '2026-12-01', mime: 'image/jpeg' }], salary: { ctc_annual: 600000, basic: 1, pf_applicable: 1 }, account: tab === 'account' ? { email: 'x', role: 'employee', active: 1 } : null, balances: types, leaves: [], checklist: {}, CHECKLIST: ['a', 'b'], photo: { id: 1, mime: 'image/jpeg' }, slipPreview: slip, onboardingLink: 'http://x', locations: [{ id: 1, name: 'HQ', active: 1 }] }]);
 });
 ['general', 'employee_id', 'email', 'payroll', 'offer', 'templates'].forEach((tab) => {
-  cases.push(['settings.ejs', { tab, MAIL_PROVIDERS: providers, templates, previewCode: 'CUS0001' }]);
+  cases.push(['settings.ejs', { tab, MAIL_PROVIDERS: providers, templates, previewCode: 'CUS0001', offerTpls: [{ id: 1, name: 'ATL', match_keywords: 'atl', is_default: 1, active: 1 }, { id: 2, name: 'SM', is_default: 0, active: 0 }] }]);
 });
 
 (async () => {

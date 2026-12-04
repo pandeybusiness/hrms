@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <div class="tabs">
-  <% [['general','Company'],['employee_id','Employee ID'],['email','Email (SMTP)'],['payroll','Payroll'],['offer','Offer Letter Template'],['templates','Email Templates']].forEach(function (t) { %>
+  <% [['general','Company'],['employee_id','Employee ID'],['email','Email (SMTP)'],['payroll','Payroll'],['offer','Offer Letters'],['templates','Email Templates']].forEach(function (t) { %>
     <a href="/settings?tab=<%= t[0] %>" class="<%= tab === t[0] ? 'active' : '' %>"><%= t[1] %></a>
   <% }) %>
 </div>
@@ -123,12 +123,36 @@
 <% } %>
 
 <% if (tab === 'offer') { %>
-<form method="post" action="/settings" class="card">
+<div class="card">
+  <div class="card-h"><h2>Offer letter templates</h2><a href="/offer-templates/new" class="btn btn-sm">+ New template</a></div>
+  <p class="small muted">The template is picked automatically from the designation using its keywords (e.g. "ATL" → ATL template). If none match, the default template is used. HR can still choose a different template on each offer.</p>
+  <div class="table-wrap"><table class="t">
+    <tr><th>Template</th><th>Designation keywords</th><th>Status</th><th></th></tr>
+    <% offerTpls.forEach(function (t) { %><tr>
+      <td><a href="/offer-templates/<%= t.id %>"><b><%= t.name %></b></a> <% if (t.is_default) { %><span class="badge badge-blue">Default</span><% } %></td>
+      <td class="small"><%= t.match_keywords || '—' %></td>
+      <td><%- u.badge(t.active ? 'active' : 'inactive') %></td>
+      <td class="right nowrap">
+        <a href="/offer-templates/<%= t.id %>" class="btn btn-sm btn-light">Edit / Preview</a>
+        <% if (!t.is_default) { %><form method="post" action="/offer-templates/save" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= t.id %>"><button class="btn btn-sm btn-light" name="action" value="default">Make default</button></form><% } %>
+      </td>
+    </tr><% }) %>
+  </table></div>
+</div>
+<form method="post" action="/settings" class="card" style="max-width:860px">
   <%- csrfField %><input type="hidden" name="tab" value="offer">
-  <h2>Offer letter template (HTML)</h2>
-  <p class="small muted">Placeholders: {{date}} {{candidate_name}} {{candidate_first_name}} {{candidate_email}} {{designation}} {{department}} {{joining_date}} {{work_location}} {{reporting_to}} {{ctc_annual}} {{ctc_words}} {{salary_table}} {{expiry_date}} {{company_name}} {{company_address}} {{hr_name}}</p>
-  <textarea name="offer_template" class="code"><%= s.offer_template %></textarea>
-  <div class="form-actions mt"><button class="btn">Save template</button><button class="btn btn-light" name="reset" value="1" data-confirm="Reset to the default template?">Reset to default</button></div>
+  <h2>Letter details</h2>
+  <div class="grid g2">
+    <div class="f"><label>Company tagline (letterhead)</label><input type="text" name="company_tagline" value="<%= s.company_tagline %>" placeholder="Your Future, Our Commitment"></div>
+    <div class="f"><label>Default work location</label><input type="text" name="default_work_location" value="<%= s.default_work_location %>" placeholder="Noida, Uttar Pradesh"></div>
+    <div class="f"><label>Authorized signatory name</label><input type="text" name="signatory_name" value="<%= s.signatory_name %>"></div>
+    <div class="f"><label>Signatory designation</label><input type="text" name="signatory_designation" value="<%= s.signatory_designation %>" placeholder="HR Manager"></div>
+    <div class="f"><label>Employment type</label><input type="text" name="employment_type_text" value="<%= s.employment_type_text %>"></div>
+    <div class="f"><label>Working days</label><input type="text" name="working_days_text" value="<%= s.working_days_text %>"></div>
+    <div class="f"><label>Working hours</label><input type="text" name="working_hours_text" value="<%= s.working_hours_text %>"></div>
+    <div class="f"><label>Offer valid for (days)</label><input type="number" name="offer_validity_days" value="<%= s.offer_validity_days %>"></div>
+  </div>
+  <button class="btn">Save</button>
 </form>
 <% } %>
 
@@ -136,12 +160,14 @@
 <p class="muted">Customize each automatic email. Placeholders like {{candidate_name}}, {{job_title}}, {{company_name}}, {{hr_name}} are filled automatically — keep the ones shown in the default text.</p>
 <% Object.keys(templates).forEach(function (k) { const t = templates[k]; %>
 <details class="box" id="<%= k %>">
-  <summary><%= t.label %> <span class="muted small">— <%= t.subject %></span></summary>
+  <summary><%= t.label %> <span class="muted small">— <%= t.subject %></span> <a href="/settings/templates/<%= k %>/preview" target="_blank" class="small" onclick="event.stopPropagation()">👁 preview</a></summary>
   <form method="post" action="/settings">
     <%- csrfField %><input type="hidden" name="tab" value="templates"><input type="hidden" name="key" value="<%= k %>">
     <div class="f"><label>Subject</label><input type="text" name="subject" value="<%= t.subject %>"></div>
     <div class="f"><label>Body (HTML)</label><textarea name="body" class="code" style="min-height:200px"><%= t.body %></textarea></div>
-    <div class="form-actions"><button class="btn btn-sm">Save</button><button class="btn btn-sm btn-light" name="reset" value="1">Reset to default</button></div>
+    <div class="form-actions"><button class="btn btn-sm">Save</button>
+      <button class="btn btn-sm btn-light" formaction="/settings/templates/preview" formtarget="_blank" data-keep>👁 Preview</button>
+      <button class="btn btn-sm btn-light" name="reset" value="1">Reset to default</button></div>
   </form>
 </details>
 <% }) %>

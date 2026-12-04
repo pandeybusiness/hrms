@@ -102,3 +102,14 @@ node scripts/render-test.js
 ## Admin login from env
 
 Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optionally `ADMIN_NAME` in the hPanel environment variables. On startup, an admin account is created if that email doesn't exist yet. An existing password is never overwritten.
+
+## Offer letter templates, email preview, bulk add
+
+- **Settings → Offer Letters** has one template per role: Sales Manager, ATL, and Academic Counsellor/Standard.
+  - The template is picked automatically from the designation keywords.
+  - Each template can be edited and previewed.
+- **Email templates**: 👁 Preview shows exactly what gets sent, with sample data. On the offer form, 👁 Preview email shows the email together with the letter. In the **Email Log**, 👁 View opens any email sent after this update.
+- **Bulk Add** (Recruitment menu):
+  - Paste rows from Excel or Sheets (Name, Designation, Email, Salary, Date of Joining), or load a CSV.
+  - Check the preview, then import.
+  - The import creates either offer letters or employees directly. Emails go out only if "Send emails now" is ticked.
