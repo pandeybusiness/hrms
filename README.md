@@ -53,7 +53,7 @@ Set these in the Node.js app settings (see `.env.example`):
 | Variable | Value |
 |---|---|
 | `APP_URL` | `https://hrms.custin.in` |
-| `DB_HOST` | `localhost` (if that fails: `srv1741.hstgr.io`, then allow the host under **Databases → Remote MySQL**) |
+| `DB_HOST` | `srv1741.hstgr.io` (allow access under **Databases → Remote MySQL** → *Any Host*; if it still fails, try `localhost`) |
 | `DB_PORT` | `3306` |
 | `DB_NAME` | `u732474363_hrms` |
 | `DB_USER` | `u732474363_hrms` |
