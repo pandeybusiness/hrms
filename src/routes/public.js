@@ -6,6 +6,45 @@ const mailer = require('../mailer');
 const svc = require('../services');
 const { ah, flash, upload, fileOf, saveFile } = require('../middleware');
 
+/* ---------------- Branding & installable app (PWA) ---------------- */
+
+router.get('/logo', ah(async (req, res) => {
+  const f = await db.row("SELECT mime, data FROM files WHERE owner_type = 'company' AND doc_type = 'logo' ORDER BY id DESC LIMIT 1");
+  if (!f) return res.status(404).end();
+  res.set('Content-Type', f.mime);
+  res.set('Cache-Control', 'public, max-age=604800');
+  res.send(f.data);
+}));
+
+const ICON_SIZES = [180, 192, 512];
+router.get('/app-icon-:size.png', (req, res) => {
+  const size = parseInt(req.params.size, 10);
+  if (!ICON_SIZES.includes(size)) return res.status(404).end();
+  res.set('Content-Type', 'image/png');
+  res.set('Cache-Control', 'public, max-age=604800');
+  res.send(require('../icon').appIconPng(size));
+});
+
+router.get('/manifest.webmanifest', (req, res) => {
+  const name = res.locals.s.company_name || 'HRMS';
+  res.set('Content-Type', 'application/manifest+json');
+  res.send(JSON.stringify({
+    name: `${name} HRMS`,
+    short_name: `${name} HR`.slice(0, 12),
+    description: 'Attendance check-in / check-out, leaves and payslips',
+    start_url: '/app',
+    scope: '/',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#f4f5fb',
+    theme_color: '#4f46e5',
+    icons: [
+      { src: '/app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+      { src: '/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    ],
+  }));
+});
+
 /* ---------------- Careers (public job board + apply) ---------------- */
 
 router.get('/careers', ah(async (req, res) => {

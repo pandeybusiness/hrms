@@ -46,6 +46,8 @@ const locals = ah(async (req, res, next) => {
   res.locals.user = req.session.user || null;
   res.locals.isStaff = !!(req.session.user && STAFF.includes(req.session.user.role));
   res.locals.path = req.path;
+  res.locals.baseUrl = config.appUrl || `${String(req.headers['x-forwarded-proto'] || req.protocol).split(',')[0]}://${req.get('host')}`;
+  if (!config.appUrl) settings.runtimeBaseUrl = res.locals.baseUrl; // used for absolute links in emails
   res.locals.query = req.query;
   res.locals.csrf = ensureCsrf(req);
   res.locals.csrfField = `<input type="hidden" name="_csrf" value="${res.locals.csrf}">`;

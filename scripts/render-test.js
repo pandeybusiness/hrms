@@ -10,7 +10,7 @@ const V = (f) => path.join(__dirname, '..', 'views', f);
 const admin = { id: 1, name: 'Admin', email: 'a@x.com', role: 'admin', employee_id: 5 };
 const base = (extra = {}) => ({
   s: { ...DEFAULT_SETTINGS }, u: U, user: admin, isStaff: true, path: '/', query: {}, csrf: 'x', csrfField: '', flash: [{ type: 'success', msg: 'ok' }],
-  navCounts: { leaves: 2, onboarding: 1, applied: 3 }, title: 'T', ...extra,
+  navCounts: { leaves: 2, onboarding: 1, applied: 3 }, title: 'T', baseUrl: 'https://hrms.custin.in', ...extra,
 });
 const cand = { id: 1, name: 'Ravi Kumar', email: 'r@x.com', phone: '9', status: 'interview', job_title: 'Dev', job_id: 1, experience_years: 3, expected_ctc: 600000, current_ctc: 400000, source: 'careers', created_at: '2026-12-01 10:00:00', resume_file_id: 3 };
 const emp = { id: 5, emp_code: 'CUS0001', full_name: 'Ravi Kumar', status: 'onboarding', onboarding_status: 'submitted', designation: 'Dev', dept: 'Engineering', date_of_joining: '2026-12-15', onboarding_token: 'ab', email: 'r@custin.in', bank_account: '123456789', onboarding_submitted_at: '2026-12-03 10:00:00', check_in: null };
@@ -55,10 +55,14 @@ const cases = [
   ['me/leaves.ejs', { balances: types, requests: [{ id: 1, type_name: 'CL', from_date: '2026-12-01', to_date: '2026-12-01', days: 1, status: 'pending' }] }],
   ['me/payslips.ejs', { slips: [slip] }],
   ['users.ejs', { users: [{ id: 1, name: 'A', email: 'a', role: 'admin', active: 1 }, { id: 2, name: 'B', email: 'b', role: 'hr', active: 0 }] }],
+  ['app.ejs', {}],
+  ['locations.ejs', { locations: [{ id: 1, name: 'HQ', address: 'Noida', latitude: 28.6, longitude: 77.3, radius_m: 150, emps: 2, active: 1 }], edit: null, anywhere: [emp] }],
+  ['locations.ejs', { locations: [], edit: { id: 1, name: 'HQ', latitude: 28.6, longitude: 77.3, radius_m: 150, active: 1 }, anywhere: [] }],
+  ['attendance/daily.ejs', { date: '2026-12-04', employees: [{ ...emp, status: 'present', check_in: '09:00:00', check_out: '18:00:00', in_lat: 28.6, in_lng: 77.3, in_location: 'HQ', in_distance: 12, out_lat: 28.6, out_lng: 77.3 }], ATT_STATUSES: { present: 'Present' }, holiday: null, isOff: false }],
   ['email_log.ejs', { logs: [{ created_at: '2026-12-01 10:00:00', to_email: 'a', subject: 's', status: 'failed', error: 'e' }] }],
 ];
 ['profile', 'documents', 'salary', 'onboarding', 'account', 'leaves', 'exit'].forEach((tab) => {
-  cases.push(['employees/view.ejs', { emp, tab, departments: [], docs: [{ id: 1, doc_type: 'Passport size photo', original_name: 'p.jpg', size: 2048, uploaded_by: 'employee', created_at: '2026-12-01', mime: 'image/jpeg' }], salary: { ctc_annual: 600000, basic: 1, pf_applicable: 1 }, account: tab === 'account' ? { email: 'x', role: 'employee', active: 1 } : null, balances: types, leaves: [], checklist: {}, CHECKLIST: ['a', 'b'], photo: { id: 1, mime: 'image/jpeg' }, slipPreview: slip, onboardingLink: 'http://x' }]);
+  cases.push(['employees/view.ejs', { emp, tab, departments: [], docs: [{ id: 1, doc_type: 'Passport size photo', original_name: 'p.jpg', size: 2048, uploaded_by: 'employee', created_at: '2026-12-01', mime: 'image/jpeg' }], salary: { ctc_annual: 600000, basic: 1, pf_applicable: 1 }, account: tab === 'account' ? { email: 'x', role: 'employee', active: 1 } : null, balances: types, leaves: [], checklist: {}, CHECKLIST: ['a', 'b'], photo: { id: 1, mime: 'image/jpeg' }, slipPreview: slip, onboardingLink: 'http://x', locations: [{ id: 1, name: 'HQ', active: 1 }] }]);
 });
 ['general', 'employee_id', 'email', 'payroll', 'offer', 'templates'].forEach((tab) => {
   cases.push(['settings.ejs', { tab, MAIL_PROVIDERS: providers, templates, previewCode: 'CUS0001' }]);

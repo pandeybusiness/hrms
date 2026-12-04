@@ -146,7 +146,17 @@ const intOrNull = (v) => (v === '' || v === undefined || v === null || isNaN(par
 const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
+/** Distance in metres between two lat/lng points (haversine). */
+function distanceM(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = (d) => (Number(d) * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+}
+
 module.exports = {
   esc, token, tempPassword, ymd, nowSql, hms, parseDate, addDays, fdate, fdatetime, monthLabel, daysInMonth,
-  inr, money, amountInWords, renderTpl, CANDIDATE_STATUSES, badge, isEmail, str, numOrNull, intOrNull, dateOrNull, round2, MONTHS_LONG,
+  inr, money, amountInWords, renderTpl, CANDIDATE_STATUSES, badge, isEmail, str, numOrNull, intOrNull, dateOrNull, round2, MONTHS_LONG, distanceM,
 };

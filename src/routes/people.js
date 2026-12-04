@@ -103,8 +103,9 @@ router.get('/employees/:id', ah(async (req, res) => {
   try { checklist = JSON.parse(emp.onboarding_checklist || '{}'); } catch (e) { checklist = {}; }
   const photo = docs.find((d) => d.doc_type === 'Passport size photo' || d.doc_type === 'Photo');
   const slipPreview = salary ? await svc.computeSlip(salary, U.ymd().slice(0, 7)) : null;
+  const locations = await db.q('SELECT id, name, radius_m FROM work_locations WHERE active = 1 ORDER BY name');
   res.render('employees/view', {
-    title: `${emp.full_name} (${emp.emp_code})`, emp, tab, departments, docs, salary, account, balances, leaves, checklist, CHECKLIST, photo, slipPreview,
+    title: `${emp.full_name} (${emp.emp_code})`, emp, tab, departments, docs, salary, account, balances, leaves, checklist, CHECKLIST, photo, slipPreview, locations,
     onboardingLink: emp.onboarding_token ? `${svc.baseUrl(req)}/onboard/${emp.onboarding_token}` : null,
   });
 }));
@@ -124,6 +125,8 @@ router.post('/employees/:id/details', ah(async (req, res) => {
   data.dob = U.dateOrNull(b.dob);
   data.date_of_joining = U.dateOrNull(b.date_of_joining);
   data.department_id = U.intOrNull(b.department_id);
+  data.att_location_id = U.intOrNull(b.att_location_id);
+  data.att_anywhere = b.att_anywhere ? 1 : 0;
   if (data.pan) data.pan = data.pan.toUpperCase();
   if (data.bank_ifsc) data.bank_ifsc = data.bank_ifsc.toUpperCase();
   data.updated_at = U.nowSql();

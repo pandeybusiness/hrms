@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<meta name="csrf" content="<%= csrf %>">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="<%= (s.company_name + ' HR').slice(0, 14) %>">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app-icon-180.png">
+<link rel="icon" href="/app-icon-192.png">
+<title><%= s.company_name %> Attendance</title>
+<link rel="stylesheet" href="/app.css?v=1">
+</head>
+<body>
+<header class="hd">
+  <div class="brand">
+    <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt=""><% } else { %><span class="logo"><%= (s.company_name || 'H')[0] %></span><% } %>
+    <div><strong id="empName"><%= user.name %></strong><small id="empMeta">&nbsp;</small></div>
+  </div>
+  <a href="/logout" class="out" title="Logout">⏻</a>
+</header>
+
+<main class="wrap">
+  <div id="installBar" class="install hidden">
+    <span id="installText">Install this app on your phone</span>
+    <button id="installBtn" class="mini">Install</button>
+    <button id="installClose" class="x">✕</button>
+  </div>
+
+  <section class="card clock-card">
+    <div class="date" id="date"></div>
+    <div class="clock" id="clock">--:--</div>
+    <div class="status" id="status">Loading…</div>
+  </section>
+
+  <section class="card loc" id="locBox">
+    <div class="loc-ico" id="locIco">📍</div>
+    <div><div id="locMain">Getting your location…</div><div class="sub" id="locSub"></div></div>
+    <button class="mini ghost" id="locRetry" type="button">↻</button>
+  </section>
+
+  <button id="punchBtn" class="punch" disabled>
+    <span class="big" id="punchLabel">…</span>
+    <span class="small" id="punchSub"></span>
+  </button>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <section class="card">
+    <h3>Last 7 days</h3>
+    <ul class="days" id="recent"><li class="sub">Loading…</li></ul>
+  </section>
+</main>
+
+<nav class="tabbar">
+  <a href="/app" class="on"><span>⏱</span>Attendance</a>
+  <a href="/me/leaves"><span>☂</span>Leaves</a>
+  <a href="/me/payslips"><span>₹</span>Payslips</a>
+  <a href="/profile"><span>☺</span>Profile</a>
+</nav>
+<script src="/punch.js?v=1"></script>
+</body>
+</html>

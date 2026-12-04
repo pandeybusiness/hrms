@@ -96,8 +96,13 @@ const TEMPLATES = {
 
 async function layout(inner) {
   const s = await settings.all();
-  const logo = s.company_logo_url
-    ? `<img src="${esc(s.company_logo_url)}" alt="" style="max-height:44px">`
+  let logoUrl = s.company_logo_url || '';
+  if (logoUrl.startsWith('/')) {
+    const base = require('./config').appUrl || settings.runtimeBaseUrl || '';
+    logoUrl = base ? base + logoUrl : '';
+  }
+  const logo = logoUrl
+    ? `<img src="${esc(logoUrl)}" alt="${esc(s.company_name)}" style="max-height:44px">`
     : `<span style="font-size:20px;font-weight:700;color:#4f46e5">${esc(s.company_name)}</span>`;
   return `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:Segoe UI,Arial,sans-serif;color:#111827">
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 0"><tr><td align="center">

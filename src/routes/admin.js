@@ -7,7 +7,7 @@ const settings = require('../settings');
 const mailer = require('../mailer');
 const svc = require('../services');
 const { DEFAULT_OFFER_TEMPLATE } = require('../schema');
-const { ah, flash, adminOnly } = require('../middleware');
+const { ah, flash, adminOnly, upload, fileOf, saveFile } = require('../middleware');
 
 /** Email providers: picking one pre-fills SMTP host/port/security. */
 const MAIL_PROVIDERS = {
@@ -72,6 +72,73 @@ router.post('/settings/test-email', adminOnly, ah(async (req, res) => {
   });
   flash(req, r.ok ? 'success' : 'error', r.ok ? `Test email sent to ${to}.` : `Email failed: ${r.error}`);
   res.redirect('/settings?tab=email');
+}));
+
+/* ================= LOGO ================= */
+
+router.post('/settings/logo', adminOnly, upload, ah(async (req, res) => {
+  if (req.body.remove) {
+    await db.q("DELETE FROM files WHERE owner_type = 'company' AND doc_type = 'logo'");
+    await settings.set('company_logo_url', '');
+    flash(req, 'success', 'Logo removed.');
+    return res.redirect('/settings?tab=general');
+  }
+  const f = fileOf(req, 'logo');
+  if (req.uploadError) flash(req, 'error', req.uploadError);
+  else if (!f || !/\.(png|jpe?g|webp)$/i.test(f.originalname)) flash(req, 'error', 'Upload a PNG, JPG or WEBP image.');
+  else if (f.size > 1024 * 1024) flash(req, 'error', 'Logo must be under 1 MB.');
+  else {
+    await db.q("DELETE FROM files WHERE owner_type = 'company' AND doc_type = 'logo'");
+    const id = await saveFile(f, 'company', 0, 'logo', 'admin');
+    await settings.set('company_logo_url', `/logo?v=${id}`);
+    flash(req, 'success', 'Logo updated. It now appears in the app, letters, payslips and emails.');
+  }
+  res.redirect('/settings?tab=general');
+}));
+
+/* ================= ATTENDANCE LOCATIONS (geofence) ================= */
+
+router.get('/locations', adminOnly, ah(async (req, res) => {
+  const locations = await db.q(
+    `SELECT l.*, (SELECT COUNT(*) FROM employees e WHERE e.att_location_id = l.id AND e.status = 'active') emps FROM work_locations l ORDER BY l.active DESC, l.name`
+  );
+  const edit = req.query.edit ? locations.find((l) => String(l.id) === String(req.query.edit)) : null;
+  const anywhere = await db.q("SELECT id, emp_code, full_name FROM employees WHERE att_anywhere = 1 AND status = 'active' ORDER BY emp_code");
+  res.render('locations', { title: 'Attendance Locations', locations, edit, anywhere });
+}));
+
+router.post('/locations', adminOnly, ah(async (req, res) => {
+  const b = req.body;
+  const id = U.intOrNull(b.id);
+  if (b.action === 'delete' && id) {
+    await db.q('UPDATE employees SET att_location_id = NULL WHERE att_location_id = ?', [id]);
+    await db.q('DELETE FROM work_locations WHERE id = ?', [id]);
+    flash(req, 'success', 'Location deleted.');
+    return res.redirect('/locations');
+  }
+  if (b.action === 'toggle' && id) {
+    await db.q('UPDATE work_locations SET active = 1 - active WHERE id = ?', [id]);
+    return res.redirect('/locations');
+  }
+  const lat = U.numOrNull(b.latitude);
+  const lng = U.numOrNull(b.longitude);
+  const data = { name: U.str(b.name, 150), address: U.str(b.address, 255) || null, latitude: lat, longitude: lng, radius_m: Math.min(5000, Math.max(20, U.intOrNull(b.radius_m) || 150)) };
+  if (!data.name || lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    flash(req, 'error', 'Name and valid latitude / longitude are required.');
+    return res.redirect('/locations' + (id ? `?edit=${id}` : ''));
+  }
+  if (id) await db.update('work_locations', data, id);
+  else await db.insert('work_locations', { ...data, active: 1 });
+  flash(req, 'success', 'Location saved.');
+  res.redirect('/locations');
+}));
+
+router.post('/locations/settings', adminOnly, ah(async (req, res) => {
+  await settings.set('geofence_enabled', req.body.geofence_enabled ? '1' : '0');
+  await settings.set('geofence_tolerance', String(Math.max(0, U.intOrNull(req.body.geofence_tolerance) ?? 25)));
+  await settings.set('geofence_max_accuracy', String(Math.max(20, U.intOrNull(req.body.geofence_max_accuracy) || 200)));
+  flash(req, 'success', 'Geofence settings saved.');
+  res.redirect('/locations');
 }));
 
 /* ================= USERS ================= */

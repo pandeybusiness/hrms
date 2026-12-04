@@ -66,7 +66,7 @@ app.use(
     rolling: true,
     // Uses the app's own pool; the sessions table is created by migrate(), so the store
     // never gets stuck if MySQL was unreachable when the app started.
-    store: new MySQLStore({ createDatabaseTable: false, clearExpired: true, expiration: 8 * 3600 * 1000, endConnectionOnClose: false }, db.pool),
+    store: new MySQLStore({ createDatabaseTable: false, clearExpired: true, expiration: 30 * 24 * 3600 * 1000, endConnectionOnClose: false }, db.pool),
     cookie: { httpOnly: true, sameSite: 'lax', secure: config.env === 'production' ? 'auto' : false, maxAge: 8 * 3600 * 1000 },
   })
 );

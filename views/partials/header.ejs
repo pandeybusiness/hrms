@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= title ? title + ' · ' : '' %><%= s.company_name %> HRMS</title>
 <link rel="stylesheet" href="/style.css?v=1">
+<link rel="icon" href="/app-icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4f46e5">
 </head>
 <body>
 <%
@@ -25,13 +28,14 @@
       { href: '/holidays', label: 'Holidays', icon: '★' });
     nav.push({ h: 'Payroll' }, { href: '/payroll', label: 'Payroll Runs', icon: '₹' });
     nav.push({ h: 'Admin' }, { href: '/email-log', label: 'Email Log', icon: '✉' });
-    if (user.role === 'admin') nav.push({ href: '/settings', label: 'Settings', icon: '⚙' }, { href: '/users', label: 'Users & Roles', icon: '⚿' });
+    if (user.role === 'admin') nav.push({ href: '/locations', label: 'Attendance Locations', icon: '⌖' }, { href: '/settings', label: 'Settings', icon: '⚙' }, { href: '/users', label: 'Users & Roles', icon: '⚿' });
     nav.push({ href: '/careers', label: 'Careers Page ↗', icon: '◎', target: '_blank' });
   } else {
     nav.push({ href: '/', label: 'Dashboard', icon: '▦' });
   }
   if (user.employee_id) {
     nav.push({ h: 'My Space' },
+      { href: '/app', label: 'Check-in App 📍', icon: '⏱' },
       { href: '/me/attendance', label: 'My Attendance', icon: '✓' },
       { href: '/me/leaves', label: 'My Leaves', icon: '☂' },
       { href: '/me/payslips', label: 'My Payslips', icon: '₹' });

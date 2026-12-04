@@ -13,7 +13,8 @@ const ATT_STATUSES = { present: 'Present', absent: 'Absent', half_day: 'Half Day
 router.get('/attendance', ah(async (req, res) => {
   const date = U.dateOrNull(req.query.date) || U.ymd();
   const employees = await db.q(
-    `SELECT e.id, e.emp_code, e.full_name, d.name dept, a.status, a.check_in, a.check_out, a.note
+    `SELECT e.id, e.emp_code, e.full_name, d.name dept, a.status, a.check_in, a.check_out, a.note, a.source,
+            a.in_lat, a.in_lng, a.in_location, a.in_distance, a.out_lat, a.out_lng, a.out_location, a.out_distance
      FROM employees e LEFT JOIN departments d ON d.id = e.department_id
      LEFT JOIN attendance a ON a.employee_id = e.id AND a.att_date = ?
      WHERE e.status = 'active' AND (e.date_of_joining IS NULL OR e.date_of_joining <= ?) ORDER BY e.emp_code`, [date, date]

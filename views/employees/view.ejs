@@ -32,6 +32,11 @@
       <div class="f"><label>Date of joining</label><input type="date" name="date_of_joining" value="<%= emp.date_of_joining || '' %>"></div>
       <div class="f"><label>Official email</label><input type="email" name="email" value="<%= emp.email || '' %>"></div>
       <div class="f"><label>Personal email</label><input type="email" name="personal_email" value="<%= emp.personal_email || '' %>"></div>
+      <div class="f"><label>Attendance location (mobile app)</label>
+        <select name="att_location_id"><option value="">Any active office location</option>
+          <% locations.forEach(function (l) { %><option value="<%= l.id %>" <%= emp.att_location_id == l.id ? 'selected' : '' %>><%= l.name %> (<%= l.radius_m %> m)</option><% }) %>
+        </select></div>
+      <div class="f"><label>&nbsp;</label><label class="check"><input type="checkbox" name="att_anywhere" value="1" <%= Number(emp.att_anywhere) ? 'checked' : '' %>> Allow check-in from anywhere (field / remote)</label></div>
     </div>
   </fieldset>
   <fieldset class="card"><legend>Personal</legend>

@@ -6,13 +6,28 @@
 </div>
 
 <% if (tab === 'general') { const offs = String(s.weekly_off || '').split(','); %>
+<div class="card" style="max-width:860px">
+  <h2>Company logo</h2>
+  <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+    <div style="width:160px;height:80px;border:1px dashed var(--bd);border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fafafa">
+      <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt="logo" style="max-width:150px;max-height:70px"><% } else { %><span class="muted small">No logo</span><% } %>
+    </div>
+    <form method="post" action="/settings/logo" enctype="multipart/form-data" class="inline-form">
+      <%- csrfField %>
+      <div class="f"><input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp" required></div>
+      <button class="btn">Upload logo</button>
+    </form>
+    <% if (s.company_logo_url) { %><form method="post" action="/settings/logo" enctype="multipart/form-data" data-confirm="Remove the logo?"><%- csrfField %><input type="hidden" name="remove" value="1"><button class="btn btn-light">Remove</button></form><% } %>
+  </div>
+  <p class="hint">PNG with transparent background works best (max 1 MB). Shown in the sidebar, login, mobile app, offer letters, payslips and emails.</p>
+</div>
 <form method="post" action="/settings" class="card" style="max-width:860px">
   <%- csrfField %><input type="hidden" name="tab" value="general">
   <div class="grid g2">
     <div class="f"><label>Company name</label><input type="text" name="company_name" value="<%= s.company_name %>"></div>
     <div class="f"><label>Website</label><input type="text" name="company_website" value="<%= s.company_website %>"></div>
     <div class="f"><label>Phone</label><input type="text" name="company_phone" value="<%= s.company_phone %>"></div>
-    <div class="f"><label>Logo URL</label><input type="text" name="company_logo_url" value="<%= s.company_logo_url %>" placeholder="https://custin.in/logo.png"></div>
+    <div class="f"><label>Logo URL (or upload above)</label><input type="text" name="company_logo_url" value="<%= s.company_logo_url %>" placeholder="https://custin.in/logo.png"></div>
     <div class="f"><label>HR signatory name (used in letters &amp; emails)</label><input type="text" name="hr_name" value="<%= s.hr_name %>"></div>
     <div class="f"><label>HR notification email</label><input type="email" name="hr_email" value="<%= s.hr_email %>"><div class="hint">New applications, offer responses and onboarding submissions are sent here. Also used as Reply-To.</div></div>
     <div class="f"><label>Default offer validity (days)</label><input type="number" name="offer_validity_days" value="<%= s.offer_validity_days %>" min="1"></div>

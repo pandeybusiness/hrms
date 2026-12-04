@@ -1,0 +1,82 @@
+<%- include('partials/header') %>
+<% const L = edit || { radius_m: 150 }; %>
+<div class="alert alert-info">Employees can check in / out from the mobile app only within the radius of these office locations.
+  Assign a specific location to an employee, or allow <b>"Anywhere"</b> for field / remote staff, from the employee's <b>Profile</b> tab.</div>
+<div class="grid g-side">
+  <div>
+    <div class="card table-wrap">
+      <h2>Office locations</h2>
+      <% if (!locations.length) { %><div class="empty">No locations yet. Add your office on the right — until then the app records GPS but does not block check-in.</div><% } else { %>
+      <table class="t">
+        <tr><th>Location</th><th>Coordinates</th><th class="num">Radius</th><th class="num">Assigned</th><th>Status</th><th></th></tr>
+        <% locations.forEach(function (l) { %><tr>
+          <td><b><%= l.name %></b><div class="small muted"><%= l.address || '' %></div></td>
+          <td class="small"><a href="https://www.google.com/maps?q=<%= l.latitude %>,<%= l.longitude %>" target="_blank" rel="noopener"><%= Number(l.latitude).toFixed(6) %>, <%= Number(l.longitude).toFixed(6) %> ↗</a></td>
+          <td class="num"><%= l.radius_m %> m</td>
+          <td class="num"><%= l.emps %></td>
+          <td><%- u.badge(l.active ? 'active' : 'inactive') %></td>
+          <td class="nowrap right">
+            <a href="/locations?edit=<%= l.id %>" class="btn btn-sm btn-light">Edit</a>
+            <form method="post" action="/locations" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= l.id %>"><button class="btn btn-sm btn-light" name="action" value="toggle"><%= l.active ? 'Disable' : 'Enable' %></button></form>
+            <form method="post" action="/locations" class="inline" data-confirm="Delete this location?"><%- csrfField %><input type="hidden" name="id" value="<%= l.id %>"><button class="btn btn-sm btn-light" name="action" value="delete">Delete</button></form>
+          </td>
+        </tr><% }) %>
+      </table><% } %>
+    </div>
+    <form method="post" action="/locations/settings" class="card">
+      <%- csrfField %>
+      <h2>Geofence rules</h2>
+      <label class="check mb"><input type="checkbox" name="geofence_enabled" value="1" <%= s.geofence_enabled === '1' ? 'checked' : '' %>> Allow check-in / check-out only inside office radius</label>
+      <div class="grid g2">
+        <div class="f"><label>Extra tolerance (metres)</label><input type="number" name="geofence_tolerance" value="<%= s.geofence_tolerance %>" min="0"><div class="hint">Added to each radius to allow for GPS drift.</div></div>
+        <div class="f"><label>Reject if GPS accuracy worse than (metres)</label><input type="number" name="geofence_max_accuracy" value="<%= s.geofence_max_accuracy %>" min="20"></div>
+      </div>
+      <button class="btn">Save rules</button>
+    </form>
+    <div class="card">
+      <h2>Allowed to check in from anywhere</h2>
+      <% if (!anywhere.length) { %><p class="muted">Nobody. Enable "Anywhere" on an employee's profile for field / remote staff.</p><% } else { %>
+      <ul><% anywhere.forEach(function (e) { %><li><a href="/employees/<%= e.id %>"><%= e.emp_code %> – <%= e.full_name %></a></li><% }) %></ul><% } %>
+    </div>
+  </div>
+
+  <form method="post" action="/locations" class="card">
+    <%- csrfField %>
+    <input type="hidden" name="id" value="<%= L.id || '' %>">
+    <h2><%= L.id ? 'Edit location' : 'Add office location' %></h2>
+    <div class="f"><label>Name <span class="req">*</span></label><input type="text" name="name" value="<%= L.name || '' %>" required placeholder="e.g. Head Office – Noida"></div>
+    <div class="f"><label>Address</label><input type="text" name="address" value="<%= L.address || '' %>"></div>
+    <div class="grid g2">
+      <div class="f"><label>Latitude <span class="req">*</span></label><input type="number" step="any" name="latitude" id="lat" value="<%= L.latitude != null ? L.latitude : '' %>" required></div>
+      <div class="f"><label>Longitude <span class="req">*</span></label><input type="number" step="any" name="longitude" id="lng" value="<%= L.longitude != null ? L.longitude : '' %>" required></div>
+    </div>
+    <button type="button" class="btn btn-light mb" id="useLoc">📍 Use my current location</button>
+    <p class="hint" id="locMsg">Stand inside the office and tap the button, or copy coordinates from Google Maps (right-click the place → click the numbers).</p>
+    <div class="f"><label>Allowed radius (metres)</label><input type="number" name="radius_m" id="radius" value="<%= L.radius_m %>" min="20" max="5000"><div class="hint">100–200 m works for most offices.</div></div>
+    <iframe id="map" title="map" style="width:100%;height:220px;border:1px solid var(--bd);border-radius:8px;<%= L.latitude != null ? '' : 'display:none' %>" loading="lazy"
+      src="<%= L.latitude != null ? 'https://www.openstreetmap.org/export/embed.html?bbox=' + (Number(L.longitude) - 0.004) + ',' + (Number(L.latitude) - 0.003) + ',' + (Number(L.longitude) + 0.004) + ',' + (Number(L.latitude) + 0.003) + '&layer=mapnik&marker=' + L.latitude + ',' + L.longitude : 'about:blank' %>"></iframe>
+    <div class="form-actions mt"><button class="btn">Save location</button><% if (L.id) { %><a href="/locations" class="btn btn-light">Cancel</a><% } %></div>
+  </form>
+</div>
+<script>
+(function () {
+  var lat = document.getElementById('lat'), lng = document.getElementById('lng'), map = document.getElementById('map'), msg = document.getElementById('locMsg');
+  function showMap() {
+    var a = parseFloat(lat.value), o = parseFloat(lng.value);
+    if (isNaN(a) || isNaN(o)) return;
+    map.style.display = '';
+    map.src = 'https://www.openstreetmap.org/export/embed.html?bbox=' + (o - 0.004) + ',' + (a - 0.003) + ',' + (o + 0.004) + ',' + (a + 0.003) + '&layer=mapnik&marker=' + a + ',' + o;
+  }
+  lat.addEventListener('change', showMap); lng.addEventListener('change', showMap);
+  document.getElementById('useLoc').addEventListener('click', function () {
+    if (!navigator.geolocation) { msg.textContent = 'Location is not supported in this browser.'; return; }
+    msg.textContent = 'Getting location…';
+    navigator.geolocation.getCurrentPosition(function (p) {
+      lat.value = p.coords.latitude.toFixed(7); lng.value = p.coords.longitude.toFixed(7);
+      msg.textContent = 'Location captured (accuracy ±' + Math.round(p.coords.accuracy) + ' m).';
+      showMap();
+    }, function (e) { msg.textContent = 'Could not get location: ' + e.message; }, { enableHighAccuracy: true, timeout: 20000 });
+  });
+})();
+</script>
+<%- include('partials/footer') %>

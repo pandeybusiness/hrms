@@ -4,20 +4,15 @@
     <div class="card">
       <div class="card-h"><h2>Hello, <%= emp.full_name.split(' ')[0] %> 👋</h2><span class="muted"><%= emp.emp_code %> · <%= emp.designation || '' %><%= emp.dept ? ' · ' + emp.dept : '' %></span></div>
       <h3>Today – <%= u.fdate(u.ymd()) %></h3>
-      <% if (!today) { %>
-        <form method="post" action="/me/checkin" class="inline-form">
-          <%- csrfField %>
-          <button class="btn btn-green" name="mode" value="office">Check in (Office)</button>
-          <button class="btn btn-light" name="mode" value="wfh">Check in (WFH)</button>
-        </form>
-      <% } else { %>
+      <% if (today) { %>
         <p><%- u.badge(today.status) %>
-          <% if (today.check_in) { %> In: <b><%= today.check_in.slice(0,5) %></b><% } %>
+          <% if (today.check_in) { %> In: <b><%= today.check_in.slice(0,5) %></b><%= today.in_location ? ' · ' + today.in_location : '' %><% } %>
           <% if (today.check_out) { %> · Out: <b><%= today.check_out.slice(0,5) %></b><% } %></p>
-        <% if (today.check_in && !today.check_out) { %>
-          <form method="post" action="/me/checkin"><%- csrfField %><button class="btn btn-amber">Check out</button></form>
-        <% } %>
+      <% } else { %><p class="muted">Not checked in yet.</p><% } %>
+      <% if (!today || !today.check_out) { %>
+        <a href="/app" class="btn <%= today && today.check_in ? 'btn-amber' : 'btn-green' %>">📍 <%= today && today.check_in ? 'Check out' : 'Check in' %> (GPS)</a>
       <% } %>
+      <p class="hint mt">Install the attendance app on your phone: open <b><%= baseUrl %>/app</b> in the phone browser → Install / Add to Home Screen.</p>
     </div>
     <div class="card">
       <div class="card-h"><h2>Leave balance (<%= new Date().getFullYear() %>)</h2><a href="/me/leaves" class="btn btn-sm">Apply leave</a></div>

@@ -1,7 +1,7 @@
 'use strict';
 const db = require('./db');
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const T = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
 const TABLES = [
@@ -265,6 +265,16 @@ const TABLES = [
     emailed_at DATETIME NULL,
     UNIQUE KEY uq_run_emp (run_id, employee_id)
   ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS work_locations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    address VARCHAR(255) NULL,
+    latitude DECIMAL(10,7) NOT NULL,
+    longitude DECIMAL(10,7) NOT NULL,
+    radius_m INT NOT NULL DEFAULT 150,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  ) ${T}`,
   `CREATE TABLE IF NOT EXISTS email_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
     to_email VARCHAR(255) NOT NULL,
@@ -327,10 +337,39 @@ const DEFAULT_SETTINGS = {
   pt_threshold: '15000',
   offer_validity_days: '7',
   offer_template: DEFAULT_OFFER_TEMPLATE,
+  geofence_enabled: '1',
+  geofence_tolerance: '25',
+  geofence_max_accuracy: '200',
 };
+
+/** Columns added after v1 (added only if missing, so it's safe on every start). */
+const COLUMNS = [
+  ['employees', 'att_location_id', 'INT NULL'],
+  ['employees', 'att_anywhere', 'TINYINT(1) NOT NULL DEFAULT 0'],
+  ['attendance', 'source', "VARCHAR(20) NULL"],
+  ['attendance', 'in_lat', 'DECIMAL(10,7) NULL'],
+  ['attendance', 'in_lng', 'DECIMAL(10,7) NULL'],
+  ['attendance', 'in_accuracy', 'INT NULL'],
+  ['attendance', 'in_distance', 'INT NULL'],
+  ['attendance', 'in_location', 'VARCHAR(150) NULL'],
+  ['attendance', 'out_lat', 'DECIMAL(10,7) NULL'],
+  ['attendance', 'out_lng', 'DECIMAL(10,7) NULL'],
+  ['attendance', 'out_accuracy', 'INT NULL'],
+  ['attendance', 'out_distance', 'INT NULL'],
+  ['attendance', 'out_location', 'VARCHAR(150) NULL'],
+];
+
+async function addMissingColumns() {
+  const existing = await db.q('SELECT TABLE_NAME t, COLUMN_NAME c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE()');
+  const have = new Set(existing.map((r) => `${r.t}.${r.c}`));
+  for (const [table, col, def] of COLUMNS) {
+    if (!have.has(`${table}.${col}`)) await db.q(`ALTER TABLE \`${table}\` ADD COLUMN \`${col}\` ${def}`);
+  }
+}
 
 async function migrate() {
   for (const sql of TABLES) await db.q(sql);
+  await addMissingColumns();
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
     await db.q('INSERT IGNORE INTO settings (k, v) VALUES (?, ?)', [k, v]);
   }

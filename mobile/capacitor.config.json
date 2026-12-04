@@ -1,0 +1,16 @@
+{
+  "appId": "in.custin.hrms",
+  "appName": "Custin HRMS",
+  "webDir": "www",
+  "server": {
+    "url": "https://hrms.custin.in/app",
+    "cleartext": false,
+    "allowNavigation": ["hrms.custin.in"]
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "always"
+  }
+}

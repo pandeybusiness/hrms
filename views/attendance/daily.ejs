@@ -31,8 +31,10 @@
         <option value="">— not marked —</option>
         <% Object.keys(ATT_STATUSES).forEach(function (st) { %><option value="<%= st %>" <%= e.status === st ? 'selected' : '' %>><%= ATT_STATUSES[st] %></option><% }) %>
       </select></td>
-      <td><input type="time" name="in[<%= k %>]" value="<%= e.check_in ? e.check_in.slice(0, 5) : '' %>" class="w110"></td>
-      <td><input type="time" name="out[<%= k %>]" value="<%= e.check_out ? e.check_out.slice(0, 5) : '' %>" class="w110"></td>
+      <td><input type="time" name="in[<%= k %>]" value="<%= e.check_in ? e.check_in.slice(0, 5) : '' %>" class="w110">
+        <% if (e.in_lat) { %><div class="small"><a href="https://www.google.com/maps?q=<%= e.in_lat %>,<%= e.in_lng %>" target="_blank" rel="noopener">📍 <%= e.in_location || 'Map' %><%= e.in_distance != null ? ' · ' + e.in_distance + ' m' : '' %></a></div><% } %></td>
+      <td><input type="time" name="out[<%= k %>]" value="<%= e.check_out ? e.check_out.slice(0, 5) : '' %>" class="w110">
+        <% if (e.out_lat) { %><div class="small"><a href="https://www.google.com/maps?q=<%= e.out_lat %>,<%= e.out_lng %>" target="_blank" rel="noopener">📍 <%= e.out_location || 'Map' %><%= e.out_distance != null ? ' · ' + e.out_distance + ' m' : '' %></a></div><% } %></td>
       <td><input type="text" name="note[<%= k %>]" value="<%= e.note || '' %>"></td>
     </tr><% }) %>
   </table>

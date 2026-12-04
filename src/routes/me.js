@@ -3,25 +3,51 @@ const router = require('express').Router();
 const db = require('../db');
 const U = require('../util');
 const svc = require('../services');
-const { ah, flash, requireEmployee } = require('../middleware');
+const { ah, flash, requireEmployee } = require('../middleware'); // eslint-disable-line no-unused-vars
 
 router.use('/me', requireEmployee);
+router.use('/api/me', (req, res, next) => {
+  if (!req.session.user || !req.session.user.employee_id) return res.status(403).json({ ok: false, message: 'Your login is not linked to an employee profile.' });
+  next();
+});
 
-router.post('/me/checkin', ah(async (req, res) => {
-  const empId = req.session.user.employee_id;
-  const today = U.ymd();
-  const row = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [empId, today]);
-  const wfh = req.body.mode === 'wfh';
-  if (!row) {
-    await db.insert('attendance', { employee_id: empId, att_date: today, status: wfh ? 'wfh' : 'present', check_in: U.hms() });
-    flash(req, 'success', `Checked in at ${U.hms().slice(0, 5)}.`);
-  } else if (!row.check_out && row.check_in) {
-    await db.update('attendance', { check_out: U.hms() }, row.id);
-    flash(req, 'success', `Checked out at ${U.hms().slice(0, 5)}.`);
-  } else {
-    flash(req, 'info', 'Attendance for today is already complete.');
+/* ---------- Mobile attendance app (installable on iOS / Android) ---------- */
+
+router.get('/app', ah(async (req, res) => {
+  if (!req.session.user.employee_id) {
+    return res.render('error', { title: 'Attendance app', message: 'The attendance app is for employees. Link this login to an employee profile (Employees → Login tab) to use it.' });
   }
-  res.redirect('/');
+  res.render('app', { title: 'Attendance' });
+}));
+
+async function todayPayload(empId) {
+  const emp = await db.row('SELECT e.*, d.name dept FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = ?', [empId]);
+  const rules = await svc.punchRules(emp);
+  const today = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [empId, U.ymd()]);
+  const recent = await db.q('SELECT att_date, status, check_in, check_out, in_location, out_location FROM attendance WHERE employee_id = ? ORDER BY att_date DESC LIMIT 7', [empId]);
+  return {
+    ok: true,
+    employee: { name: emp.full_name, code: emp.emp_code, designation: emp.designation, dept: emp.dept },
+    today,
+    enforced: rules.enforced,
+    anywhere: !!Number(emp.att_anywhere),
+    tolerance: rules.tolerance,
+    locations: rules.locations.map((l) => ({ name: l.name, lat: Number(l.latitude), lng: Number(l.longitude), radius: l.radius_m })),
+    recent,
+    serverTime: U.nowSql(),
+  };
+}
+
+router.get('/api/me/today', ah(async (req, res) => {
+  res.json(await todayPayload(req.session.user.employee_id));
+}));
+
+router.post('/api/me/punch', ah(async (req, res) => {
+  const type = req.body.type === 'out' ? 'out' : 'in';
+  const r = await svc.punch(req.session.user.employee_id, {
+    type, lat: U.numOrNull(req.body.lat), lng: U.numOrNull(req.body.lng), accuracy: U.numOrNull(req.body.accuracy), source: req.body.source === 'web' ? 'web' : 'app',
+  });
+  res.status(r.ok ? 200 : 422).json({ ...r, state: await todayPayload(req.session.user.employee_id) });
 }));
 
 router.get('/me/attendance', ah(async (req, res) => {

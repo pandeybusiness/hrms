@@ -6,11 +6,12 @@ const settings = require('../settings');
 const U = require('../util');
 const { ah, flash, requireLogin } = require('../middleware');
 
-function startSession(req, user) {
+function startSession(req, user, remember = false) {
   return new Promise((resolve, reject) => {
     const returnTo = req.session.returnTo;
     req.session.regenerate((err) => {
       if (err) return reject(err);
+      if (remember) req.session.cookie.maxAge = 30 * 24 * 3600 * 1000; // stay signed in on phones
       req.session.user = {
         id: user.id, name: user.name, email: user.email, role: user.role, employee_id: user.employee_id, must_change_password: !!user.must_change_password,
       };
@@ -65,7 +66,7 @@ router.post('/login', ah(async (req, res) => {
     return res.redirect('/login');
   }
   await db.update('users', { last_login: U.nowSql() }, user.id);
-  const returnTo = await startSession(req, user);
+  const returnTo = await startSession(req, user, !!req.body.remember);
   res.redirect(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
 }));
 

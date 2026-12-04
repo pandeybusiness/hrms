@@ -277,6 +277,86 @@ async function markLeaveAttendance(lr) {
   }
 }
 
+/* ---------------- Geo-fenced check-in / check-out ---------------- */
+
+/**
+ * Locations the employee may punch from, and whether the geofence applies to them.
+ */
+async function punchRules(emp) {
+  const s = await settings.all();
+  const locations = emp.att_location_id
+    ? await db.q('SELECT * FROM work_locations WHERE id = ? AND active = 1', [emp.att_location_id])
+    : await db.q('SELECT * FROM work_locations WHERE active = 1 ORDER BY name');
+  const enforced = s.geofence_enabled === '1' && !Number(emp.att_anywhere) && locations.length > 0;
+  return { locations, enforced, tolerance: Number(s.geofence_tolerance || 25), maxAccuracy: Number(s.geofence_max_accuracy || 200) };
+}
+
+/** Nearest location to a point, with distance in metres. */
+function nearest(locations, lat, lng) {
+  let best = null;
+  for (const l of locations) {
+    const d = U.distanceM(lat, lng, l.latitude, l.longitude);
+    if (!best || d < best.distance) best = { loc: l, distance: d };
+  }
+  return best;
+}
+
+/**
+ * Check in or out. type = 'in' | 'out'. lat/lng/accuracy from the device GPS.
+ * Returns { ok, message, record }.
+ */
+async function punch(empId, { type, lat, lng, accuracy, source = 'app' }) {
+  const emp = await db.row('SELECT * FROM employees WHERE id = ?', [empId]);
+  if (!emp || emp.status !== 'active') return { ok: false, message: 'Your employee profile is not active.' };
+  const rules = await punchRules(emp);
+  const hasGps = lat !== null && lng !== null && !isNaN(lat) && !isNaN(lng);
+
+  let place = null;
+  let distance = null;
+  if (hasGps && rules.locations.length) {
+    const n = nearest(rules.locations, lat, lng);
+    distance = n.distance;
+    place = n.distance <= n.loc.radius_m + rules.tolerance ? n.loc.name : 'Outside office';
+  } else if (hasGps) {
+    place = 'GPS recorded';
+  }
+
+  if (rules.enforced) {
+    if (!hasGps) return { ok: false, message: 'Location is required. Please allow location access and try again.' };
+    if (accuracy && accuracy > rules.maxAccuracy) {
+      return { ok: false, message: `GPS accuracy is too low (±${Math.round(accuracy)} m). Turn on precise location / go near a window and try again.` };
+    }
+    const n = nearest(rules.locations, lat, lng);
+    if (n.distance > n.loc.radius_m + rules.tolerance) {
+      return { ok: false, message: `You are ${n.distance >= 1000 ? (n.distance / 1000).toFixed(1) + ' km' : n.distance + ' m'} away from ${n.loc.name}. Check-${type} is allowed only within ${n.loc.radius_m} m of the office.` };
+    }
+  }
+
+  const today = U.ymd();
+  const now = U.hms();
+  const row = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [emp.id, today]);
+  const geo = (p) => ({
+    [`${p}_lat`]: hasGps ? lat : null, [`${p}_lng`]: hasGps ? lng : null, [`${p}_accuracy`]: accuracy ? Math.round(accuracy) : null,
+    [`${p}_distance`]: distance, [`${p}_location`]: place,
+  });
+
+  if (type === 'in') {
+    if (row && row.check_in) return { ok: false, message: `Already checked in today at ${row.check_in.slice(0, 5)}.`, record: row };
+    // Punching in on a day marked leave/holiday records the employee as present
+    const status = 'present';
+    if (row) await db.update('attendance', { status, check_in: now, source, ...geo('in') }, row.id);
+    else await db.insert('attendance', { employee_id: emp.id, att_date: today, status, check_in: now, source, ...geo('in') });
+    return { ok: true, message: `Checked in at ${now.slice(0, 5)}${place ? ' · ' + place : ''}.`, record: await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [emp.id, today]) };
+  }
+  if (type === 'out') {
+    if (!row || !row.check_in) return { ok: false, message: 'You have not checked in today.' };
+    if (row.check_out) return { ok: false, message: `Already checked out at ${row.check_out.slice(0, 5)}.`, record: row };
+    await db.update('attendance', { check_out: now, ...geo('out') }, row.id);
+    return { ok: true, message: `Checked out at ${now.slice(0, 5)}${place ? ' · ' + place : ''}.`, record: await db.row('SELECT * FROM attendance WHERE id = ?', [row.id]) };
+  }
+  return { ok: false, message: 'Invalid request.' };
+}
+
 /* ---------------- Payroll ---------------- */
 
 /** Loss-of-pay days from attendance + days before joining / after exit. */
@@ -362,4 +442,5 @@ async function generateRun(run, { refreshLop = true } = {}) {
 module.exports = {
   baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer,
   sendOnboardingLink, activateEmployee, leaveDays, leaveBalances, markLeaveAttendance, autoLop, computeSlip, generateRun, weeklyOffs,
+  punch, punchRules, nearest,
 };
