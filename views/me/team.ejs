@@ -1,0 +1,47 @@
+<%- include('../partials/header') %>
+<% const waiting = requests.filter(function (r) { return r.status === 'pending_manager'; }); const done = requests.filter(function (r) { return r.status !== 'pending_manager'; }); %>
+<div class="card table-wrap" style="padding:0">
+  <div class="card-h" style="padding:12px 16px 0"><h2>Leave requests waiting for you <% if (waiting.length) { %><span class="badge badge-amber"><%= waiting.length %></span><% } %></h2></div>
+  <% if (!waiting.length) { %><div class="empty">Nothing to approve right now.</div><% } else { %>
+  <table class="t">
+    <tr><th>Employee</th><th>Type</th><th>Dates</th><th class="num">Days</th><th>Reason</th><th></th></tr>
+    <% waiting.forEach(function (r) { %><tr>
+      <td><b><%= r.full_name %></b><div class="small muted"><%= r.emp_code %> · applied <%= u.fdate(r.created_at) %></div></td>
+      <td><%= r.type_name %></td>
+      <td class="nowrap"><%= u.fdate(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + u.fdate(r.to_date) : '' %><%= r.half_day ? ' (½)' : '' %></td>
+      <td class="num"><%= r.days %></td>
+      <td style="max-width:260px"><%= r.reason || '' %></td>
+      <td class="nowrap"><form method="post" action="/me/team/leave/<%= r.id %>" class="inline-form"><%- csrfField %>
+        <div class="f"><input type="text" name="note" placeholder="Note (optional)" style="width:140px"></div>
+        <button class="btn btn-sm btn-green" name="action" value="approve">Approve</button>
+        <button class="btn btn-sm btn-red" name="action" value="reject">Reject</button>
+      </form></td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+
+<div class="grid g2">
+  <div class="card table-wrap" style="padding:0">
+    <div class="card-h" style="padding:12px 16px 0"><h2>My team today</h2></div>
+    <% if (!team.length) { %><div class="empty">No one reports to you yet.</div><% } else { %>
+    <table class="t"><tr><th>Employee</th><th>Status</th><th>In</th><th>Out</th></tr>
+      <% team.forEach(function (e) { %><tr>
+        <td><b><%= e.full_name %></b><div class="small muted"><%= e.designation || e.emp_code %></div></td>
+        <td><%- e.status ? u.badge(e.status) : '<span class="muted small">Not checked in</span>' %><% if (Number(e.late_min) > 0) { %> <span class="badge badge-amber">Late <%= e.late_min %>m</span><% } %></td>
+        <td><%= e.check_in ? e.check_in.slice(0, 5) : '–' %></td><td><%= e.check_out ? e.check_out.slice(0, 5) : '–' %></td>
+      </tr><% }) %>
+    </table><% } %>
+  </div>
+  <div class="card table-wrap" style="padding:0">
+    <div class="card-h" style="padding:12px 16px 0"><h2>Recent decisions</h2></div>
+    <% if (!done.length) { %><div class="empty">No past requests.</div><% } else { %>
+    <table class="t"><tr><th>Employee</th><th>Dates</th><th>Status</th></tr>
+      <% done.slice(0, 15).forEach(function (r) { %><tr>
+        <td><%= r.full_name %><div class="small muted"><%= r.type_name %> · <%= r.days %> day(s)</div></td>
+        <td class="nowrap"><%= u.fdate(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + u.fdate(r.to_date) : '' %></td>
+        <td><%- u.badge(r.status, r.status === 'pending' ? 'With HR' : null) %></td>
+      </tr><% }) %>
+    </table><% } %>
+  </div>
+</div>
+<%- include('../partials/footer') %>

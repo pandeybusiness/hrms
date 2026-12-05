@@ -61,6 +61,15 @@ const locals = ah(async (req, res, next) => {
       applied: await db.val("SELECT COUNT(*) FROM candidates WHERE status = 'applied'"),
     };
   }
+  // reporting managers: team size + leave requests waiting for them
+  const eid = req.session.user && req.session.user.employee_id;
+  if (eid && req.method === 'GET') {
+    const t = await db.row(
+      `SELECT (SELECT COUNT(*) FROM employees e JOIN employees me ON me.id = ? WHERE e.reporting_to = me.full_name AND e.id <> me.id AND e.status = 'active') team,
+              (SELECT COUNT(*) FROM leave_requests WHERE manager_emp_id = ? AND status = 'pending_manager') waiting`, [eid, eid]
+    );
+    res.locals.myTeam = { size: Number(t.team), waiting: Number(t.waiting) };
+  }
   next();
 });
 

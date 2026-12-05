@@ -23,11 +23,12 @@ const TABS = {
   email: ['smtp_provider', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'mail_from_email', 'mail_from_name'],
   offer: ['company_tagline', 'signatory_name', 'signatory_designation', 'default_work_location', 'employment_type_text', 'working_days_text', 'working_hours_text', 'offer_validity_days'],
   api: ['website_api_origin', 'careers_page_enabled'],
+  attendance: ['shift_start', 'shift_end', 'grace_minutes', 'full_day_hours', 'half_day_hours', 'late_per_halfday', 'unmarked_absent', 'leave_approval', 'geofence_enabled'],
   payroll: ['salary_basic_pct', 'salary_hra_pct', 'salary_conveyance', 'salary_medical', 'pf_rate', 'pf_wage_cap', 'esi_emp_rate', 'esi_er_rate', 'esi_limit', 'pt_amount', 'pt_threshold'],
 };
 
 router.get('/settings', adminOnly, ah(async (req, res) => {
-  const tab = ['general', 'employee_id', 'email', 'payroll', 'offer', 'templates', 'api'].includes(req.query.tab) ? req.query.tab : 'general';
+  const tab = ['general', 'employee_id', 'email', 'attendance', 'payroll', 'offer', 'templates', 'api'].includes(req.query.tab) ? req.query.tab : 'general';
   if (tab === 'api' && !(await settings.get('website_api_key'))) await settings.set('website_api_key', U.token(20));
   const templates = {};
   for (const k of Object.keys(mailer.TEMPLATES)) templates[k] = { ...(await mailer.getTemplate(k)), label: mailer.TEMPLATES[k].label };
@@ -45,7 +46,10 @@ router.post('/settings', adminOnly, ah(async (req, res) => {
       // Duplicates are skipped automatically when generating, so any start number is safe
       if (k === 'emp_next_seq') v = String(Math.max(1, parseInt(v, 10) || 1));
       if (k === 'emp_padding') v = String(Math.min(8, Math.max(1, parseInt(v, 10) || 4)));
-      if (k === 'careers_page_enabled') v = b[k] ? '1' : '0';
+      if (['careers_page_enabled', 'unmarked_absent', 'geofence_enabled'].includes(k)) v = b[k] ? '1' : '0';
+      if (['shift_start', 'shift_end'].includes(k) && !/^\d{2}:\d{2}$/.test(v)) continue;
+      if (['grace_minutes', 'full_day_hours', 'half_day_hours', 'late_per_halfday'].includes(k)) v = String(Math.max(0, Number(v) || 0));
+      if (k === 'leave_approval') v = v === 'hr' ? 'hr' : 'manager_hr';
       if (k === 'website_api_origin') v = v.replace(/\/+$/, '');
       await settings.set(k, v);
     }

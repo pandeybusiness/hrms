@@ -391,31 +391,85 @@ async function leaveDays(from, to, halfDay) {
   return n;
 }
 
-async function leaveBalances(empId, year) {
+/**
+ * Leave balance per type for a year.
+ *  - yearly accrual: full quota (pro-rated from the joining month in the joining year)
+ *  - monthly accrual: quota / 12 credited for every month started (from joining) up to the current month
+ *  - carry forward: unused balance of last year, capped at the type's carry_forward
+ */
+async function leaveBalances(empId, year, depth = 0) {
+  const emp = await db.row('SELECT date_of_joining FROM employees WHERE id = ?', [empId]);
   const types = await db.q('SELECT * FROM leave_types WHERE active = 1 ORDER BY id');
   const used = await db.q(
-    `SELECT leave_type_id, status, SUM(days) d FROM leave_requests WHERE employee_id = ? AND YEAR(from_date) = ? AND status IN ('approved','pending') GROUP BY leave_type_id, status`,
+    `SELECT leave_type_id, status, SUM(days) d FROM leave_requests WHERE employee_id = ? AND YEAR(from_date) = ? AND status IN ('approved','pending','pending_manager') GROUP BY leave_type_id, status`,
     [empId, year]
   );
+  const join = emp && emp.date_of_joining ? String(emp.date_of_joining) : null;
+  const joinY = join ? Number(join.slice(0, 4)) : null;
+  const now = new Date();
+  const needPrev = joinY && year - 1 >= joinY && depth < 4 && types.some((t) => Number(t.carry_forward) > 0);
+  const prev = needPrev ? await leaveBalances(empId, year - 1, depth + 1) : [];
+  const half = (n) => Math.round(n * 2) / 2;
   return types.map((t) => {
-    const ap = used.find((u) => u.leave_type_id === t.id && u.status === 'approved');
-    const pe = used.find((u) => u.leave_type_id === t.id && u.status === 'pending');
-    const usedDays = Number(ap?.d || 0);
-    return { ...t, used: usedDays, pending: Number(pe?.d || 0), balance: Number(t.annual_quota) - usedDays };
+    const q = Number(t.annual_quota || 0);
+    const firstM = joinY === year ? Number(join.slice(5, 7)) - 1 : 0;
+    let entitled = 0;
+    if (!joinY || year >= joinY) {
+      if (t.accrual === 'monthly') {
+        const lastM = year < now.getFullYear() ? 11 : year === now.getFullYear() ? now.getMonth() : -1;
+        entitled = half((q / 12) * Math.max(0, lastM - firstM + 1));
+      } else entitled = half((q * (12 - firstM)) / 12);
+    }
+    const pb = prev.find((x) => x.id === t.id);
+    const carried = pb && Number(t.carry_forward) > 0 ? Math.min(Number(t.carry_forward), Math.max(0, pb.balance)) : 0;
+    const usedDays = used.filter((u) => u.leave_type_id === t.id && u.status === 'approved').reduce((x, u) => x + Number(u.d), 0);
+    const pending = used.filter((u) => u.leave_type_id === t.id && u.status !== 'approved').reduce((x, u) => x + Number(u.d), 0);
+    const total = entitled + carried;
+    return { ...t, entitled, carried, total, used: usedDays, pending, balance: total - usedDays, available: total - usedDays - pending };
   });
+}
+
+/** Reporting manager (by the "Reporting to" name) who has an active login – approves leave first. */
+async function managerOf(emp) {
+  if (!emp || !emp.reporting_to) return null;
+  return db.row(
+    `SELECT e.id, e.full_name, u.id user_id, u.email FROM employees e JOIN users u ON u.employee_id = e.id AND u.active = 1
+     WHERE e.full_name = ? AND e.id <> ? AND e.status = 'active' ORDER BY e.id LIMIT 1`,
+    [emp.reporting_to, emp.id]
+  );
+}
+
+/** Email the next approver of a leave request (manager, or HR once the manager has approved). */
+async function notifyLeaveApprover(lrId, req) {
+  const lr = await db.row(
+    'SELECT r.*, t.name type_name, e.full_name FROM leave_requests r JOIN leave_types t ON t.id = r.leave_type_id JOIN employees e ON e.id = r.employee_id WHERE r.id = ?', [lrId]
+  );
+  if (!lr) return;
+  const vars = {
+    employee_name: lr.full_name, leave_type: lr.type_name, from_date: U.fdate(lr.from_date), to_date: U.fdate(lr.to_date), days: String(lr.days), reason: lr.reason || '-',
+  };
+  if (lr.status === 'pending_manager' && lr.manager_user_id) {
+    const m = await db.row('SELECT name, email FROM users WHERE id = ?', [lr.manager_user_id]);
+    if (m) mailer.queueTemplate('leave_approval_request', [m.email], { ...vars, approver_name: m.name, stage: 'Waiting for your approval (reporting manager)', link: `${baseUrl(req)}/me/team` });
+  } else if (lr.status === 'pending') {
+    mailer.queueTemplate('leave_approval_request', await mailer.hrRecipients(), {
+      ...vars, approver_name: 'HR Team', stage: lr.manager_at ? 'Approved by reporting manager – waiting for HR' : 'Waiting for HR approval', link: `${baseUrl(req)}/leaves`,
+    });
+  }
 }
 
 /** On approval: write leave / lwp attendance marks for working days in range. */
 async function markLeaveAttendance(lr) {
   const lt = await db.row('SELECT * FROM leave_types WHERE id = ?', [lr.leave_type_id]);
-  const status = lt && lt.is_paid ? (lr.half_day ? 'half_day' : 'leave') : 'lwp';
+  // paid half-day leave is still fully paid; unpaid half day = half-day LOP
+  const status = lt && lt.is_paid ? 'leave' : lr.half_day ? 'half_day' : 'lwp';
   const offs = await weeklyOffs();
   const hols = new Set((await db.q('SELECT hdate FROM holidays WHERE hdate BETWEEN ? AND ?', [lr.from_date, lr.to_date])).map((r) => r.hdate));
   for (let d = lr.from_date; d <= lr.to_date; d = U.addDays(d, 1)) {
     if (offs.includes(U.parseDate(d).getDay()) || hols.has(d)) continue;
     await db.q(
       `INSERT INTO attendance (employee_id, att_date, status, note) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE status = VALUES(status), note = VALUES(note)`,
-      [lr.employee_id, d, status, `${lt ? lt.code : 'Leave'} (approved)`]
+      [lr.employee_id, d, status, `${lt ? lt.code : 'Leave'}${lr.half_day ? ' ½ day' : ''} (approved)`]
     );
   }
 }
@@ -483,43 +537,129 @@ async function punch(empId, { type, lat, lng, accuracy, source = 'app' }) {
     [`${p}_distance`]: distance, [`${p}_location`]: place,
   });
 
+  const ar = await attRules();
   if (type === 'in') {
     if (row && row.check_in) return { ok: false, message: `Already checked in today at ${row.check_in.slice(0, 5)}.`, record: row };
     // Punching in on a day marked leave/holiday records the employee as present
-    const status = 'present';
-    if (row) await db.update('attendance', { status, check_in: now, source, ...geo('in') }, row.id);
-    else await db.insert('attendance', { employee_id: emp.id, att_date: today, status, check_in: now, source, ...geo('in') });
-    return { ok: true, message: `Checked in at ${now.slice(0, 5)}${place ? ' · ' + place : ''}.`, record: await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [emp.id, today]) };
+    const status = row && row.status === 'wfh' ? 'wfh' : 'present';
+    const { late_min } = evalPunch(ar, now, null);
+    if (row) await db.update('attendance', { status, check_in: now, late_min, source, ...geo('in') }, row.id);
+    else await db.insert('attendance', { employee_id: emp.id, att_date: today, status, check_in: now, late_min, source, ...geo('in') });
+    const lateTxt = late_min ? ` · Late by ${late_min} min` : '';
+    return { ok: true, message: `Checked in at ${now.slice(0, 5)}${place ? ' · ' + place : ''}${lateTxt}.`, record: await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [emp.id, today]) };
   }
   if (type === 'out') {
     if (!row || !row.check_in) return { ok: false, message: 'You have not checked in today.' };
     if (row.check_out) return { ok: false, message: `Already checked out at ${row.check_out.slice(0, 5)}.`, record: row };
-    await db.update('attendance', { check_out: now, ...geo('out') }, row.id);
-    return { ok: true, message: `Checked out at ${now.slice(0, 5)}${place ? ' · ' + place : ''}.`, record: await db.row('SELECT * FROM attendance WHERE id = ?', [row.id]) };
+    const ev = evalPunch(ar, row.check_in, now);
+    const upd = { check_out: now, work_min: ev.work_min, ...geo('out') };
+    if (row.status === 'present' && ev.status) upd.status = ev.status;
+    await db.update('attendance', upd, row.id);
+    const h = ev.work_min !== null ? ` · ${Math.floor(ev.work_min / 60)}h ${ev.work_min % 60}m worked` : '';
+    const hd = upd.status && upd.status !== 'present' ? ` (marked ${upd.status === 'half_day' ? 'Half day' : 'Absent'} – less than required hours)` : '';
+    return { ok: true, message: `Checked out at ${now.slice(0, 5)}${place ? ' · ' + place : ''}${h}${hd}.`, record: await db.row('SELECT * FROM attendance WHERE id = ?', [row.id]) };
   }
   return { ok: false, message: 'Invalid request.' };
 }
 
 /* ---------------- Payroll ---------------- */
 
-/** Loss-of-pay days from attendance + days before joining / after exit. */
-async function autoLop(emp, ym) {
+/* ---------------- Attendance rules & monthly summary ---------------- */
+
+const toMin = (t) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+async function attRules() {
+  const s = await settings.all();
+  return {
+    shiftStart: toMin(s.shift_start) ?? 600,
+    shiftEnd: toMin(s.shift_end) ?? 1140,
+    grace: Number(s.grace_minutes || 0),
+    fullMin: Number(s.full_day_hours || 0) * 60,
+    halfMin: Number(s.half_day_hours || 0) * 60,
+    latePerHalf: Number(s.late_per_halfday || 0),
+    unmarkedAbsent: s.unmarked_absent === '1',
+  };
+}
+
+/** Late minutes (only when past shift start + grace), worked minutes and the status the hours imply. */
+function evalPunch(rules, checkIn, checkOut) {
+  const i = toMin(checkIn);
+  const o = toMin(checkOut);
+  const late = i !== null && i > rules.shiftStart + rules.grace ? i - rules.shiftStart : 0;
+  const work = i !== null && o !== null && o > i ? o - i : null;
+  let status = null;
+  if (work !== null && rules.fullMin > 0) {
+    if (work >= rules.fullMin) status = 'present';
+    else if (rules.halfMin > 0 && work < rules.halfMin) status = 'absent';
+    else status = 'half_day';
+  }
+  return { late_min: i !== null ? late : null, work_min: work, status };
+}
+
+const ATT_CODE = { present: 'P', absent: 'A', half_day: 'HD', wfh: 'WFH', leave: 'L', lwp: 'LWP', holiday: 'H', week_off: 'WO', unmarked: '–' };
+
+/**
+ * Month summary for each employee: day-wise status (holidays / weekly offs filled in, past working days
+ * with nothing recorded = "unmarked"), counts, late marks and LOP for payroll.
+ * emps: [{ id, date_of_joining, exit_date }]
+ */
+async function monthSummary(ym, emps) {
+  const out = {};
+  if (!emps.length) return out;
+  const rules = await attRules();
   const dim = U.daysInMonth(ym);
   const start = `${ym}-01`;
   const end = `${ym}-${String(dim).padStart(2, '0')}`;
-  const rows = await db.q('SELECT status, COUNT(*) c FROM attendance WHERE employee_id = ? AND att_date BETWEEN ? AND ? GROUP BY status', [emp.id, start, end]);
-  let lop = 0;
-  for (const r of rows) {
-    if (r.status === 'absent' || r.status === 'lwp') lop += Number(r.c);
-    if (r.status === 'half_day') lop += 0.5 * Number(r.c);
+  const offs = await weeklyOffs();
+  const hols = new Set((await db.q('SELECT hdate FROM holidays WHERE hdate BETWEEN ? AND ?', [start, end])).map((r) => r.hdate));
+  const rows = await db.q('SELECT employee_id, att_date, status, late_min, work_min, check_in, check_out FROM attendance WHERE att_date BETWEEN ? AND ? AND employee_id IN (?)', [
+    start, end, emps.map((e) => e.id),
+  ]);
+  const by = {};
+  rows.forEach((r) => { (by[r.employee_id] = by[r.employee_id] || {})[r.att_date] = r; });
+  const today = U.ymd();
+  for (const e of emps) {
+    const c = { present: 0, absent: 0, half_day: 0, wfh: 0, leave: 0, lwp: 0, holiday: 0, week_off: 0, unmarked: 0, late: 0, outside: 0, work_min: 0 };
+    const days = {};
+    const doj = e.date_of_joining ? String(e.date_of_joining) : null;
+    const dox = e.exit_date ? String(e.exit_date) : null;
+    for (let d = 1; d <= dim; d++) {
+      const date = `${ym}-${String(d).padStart(2, '0')}`;
+      const r = by[e.id] && by[e.id][date];
+      const inService = (!doj || date >= doj) && (!dox || date <= dox);
+      let st = r ? r.status : null;
+      if (!inService && !r) { st = 'na'; c.outside++; }
+      else if (!st) {
+        if (hols.has(date)) st = 'holiday';
+        else if (offs.includes(U.parseDate(date).getDay())) st = 'week_off';
+        else if (date < today) st = 'unmarked';
+      }
+      const late = r && Number(r.late_min) > 0 && ['present', 'half_day', 'wfh'].includes(st) ? Number(r.late_min) : 0;
+      if (late) c.late++;
+      if (r && r.work_min) c.work_min += Number(r.work_min);
+      if (st && c[st] !== undefined && st !== 'outside') c[st]++;
+      days[d] = { st, late, in: r && r.check_in ? String(r.check_in).slice(0, 5) : '', out: r && r.check_out ? String(r.check_out).slice(0, 5) : '' };
+    }
+    const latePenalty = rules.latePerHalf > 0 ? Math.floor(c.late / rules.latePerHalf) * 0.5 : 0;
+    const unmarkedLop = rules.unmarkedAbsent ? c.unmarked : 0;
+    const lop = Math.min(dim, c.absent + c.lwp + 0.5 * c.half_day + unmarkedLop + latePenalty + c.outside);
+    const note = [
+      c.absent && `Absent ${c.absent}`, c.lwp && `LWP ${c.lwp}`, c.half_day && `Half day ${c.half_day} (=${c.half_day / 2})`,
+      unmarkedLop && `Not marked ${unmarkedLop}`, latePenalty && `Late ${c.late}× (=${latePenalty})`, c.outside && `Not in service ${c.outside}`,
+    ].filter(Boolean).join(' · ');
+    const paidDays = dim - lop;
+    out[e.id] = { days, ...c, latePenalty, unmarkedLop, lop, note, paidDays };
   }
-  if (emp.date_of_joining && emp.date_of_joining > start && emp.date_of_joining <= end) {
-    lop += U.parseDate(emp.date_of_joining).getDate() - 1;
-  }
-  if (emp.exit_date && emp.exit_date >= start && emp.exit_date < end) {
-    lop += dim - U.parseDate(emp.exit_date).getDate();
-  }
-  return Math.min(dim, lop);
+  return out;
+}
+
+/** Loss-of-pay days for one employee and month (attendance + late marks + days outside service). */
+async function autoLop(emp, ym) {
+  const m = await monthSummary(ym, [emp]);
+  return m[emp.id] ? m[emp.id].lop : 0;
 }
 
 async function computeSlip(struct, ym, { lop = 0, otherEarnings = 0, otherDeductions = 0, tds = null } = {}) {
@@ -566,15 +706,18 @@ async function generateRun(run, { refreshLop = true } = {}) {
     [end, start]
   );
   let count = 0;
+  const sums = await monthSummary(ym, emps);
   for (const emp of emps) {
     const existing = await db.row('SELECT * FROM payslips WHERE run_id = ? AND employee_id = ?', [run.id, emp.id]);
-    const lop = refreshLop || !existing ? await autoLop(emp, ym) : Number(existing.lop_days);
+    const auto = refreshLop || !existing;
+    const lop = auto ? sums[emp.id].lop : Number(existing.lop_days);
     const slip = await computeSlip(emp, ym, {
       lop,
       otherEarnings: existing ? existing.other_earnings : 0,
       otherDeductions: existing ? existing.other_deductions : 0,
       tds: existing ? existing.tds : null,
     });
+    if (auto) slip.lop_note = sums[emp.id].note.slice(0, 255) || null;
     if (existing) await db.update('payslips', slip, existing.id);
     else await db.insert('payslips', { run_id: run.id, employee_id: emp.id, ...slip });
     count++;
@@ -585,5 +728,6 @@ async function generateRun(run, { refreshLop = true } = {}) {
 module.exports = {
   baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, designationList, normName, resolveTemplate, sendOffer, offerEmailVars, offerAttachment, saveSalaryFromCtc, managerList, offerPdf, signedOfferBody,
   sendOnboardingLink, activateEmployee, leaveDays, leaveBalances, markLeaveAttendance, autoLop, computeSlip, generateRun, weeklyOffs,
+  attRules, evalPunch, monthSummary, ATT_CODE, managerOf, notifyLeaveApprover,
   punch, punchRules, nearest,
 };

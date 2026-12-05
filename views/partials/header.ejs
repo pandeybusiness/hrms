@@ -77,6 +77,7 @@
     mine.push({ href: '/app', label: 'Check-in / out', icon: 'clock' }, { href: '/me/attendance', label: 'My Attendance', icon: 'check' },
       { href: '/me/leaves', label: 'My Leaves', icon: 'leave' }, { href: '/me/payslips', label: 'My Payslips', icon: 'rupee' });
   }
+  if (locals.myTeam && (myTeam.size || myTeam.waiting)) mine.push({ href: '/me/team', label: 'My Team', icon: 'users', badge: myTeam.waiting });
   mine.push({ href: '/profile', label: 'My Profile', icon: 'user' });
   if (isStaff) {
     // staff: personal links live in the profile menu (top right); the group still drives the sub-tabs row on those pages
@@ -120,12 +121,12 @@
         <summary>
           <span class="avatar"><%= (user.name || '?').split(' ').map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() %></span>
           <span class="who"><strong><%= user.name %></strong><small><%= user.role === 'admin' ? 'Administrator' : user.role === 'hr' ? 'HR' : 'Employee' %></small></span>
+          <% if (locals.myTeam && myTeam.waiting) { %><span class="nav-badge" title="Leave requests waiting for you"><%= myTeam.waiting %></span><% } %>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </summary>
         <div class="um-pop">
           <div class="um-head"><strong><%= user.name %></strong><small><%= user.email || '' %></small></div>
-          <% mine.forEach(function (n) { %><a href="<%= n.href %>" class="<%= isActive(n.href) ? 'on' : '' %>"><%- ic(n.icon) %><span><%= n.label %></span></a><% }) %>
-          <% if (user.role === 'admin') { %><a href="/settings"><%- ic('settings') %><span>Settings</span></a><% } %>
+          <% mine.forEach(function (n) { %><a href="<%= n.href %>" class="<%= isActive(n.href) ? 'on' : '' %>"><%- ic(n.icon) %><span><%= n.label %></span><% if (n.badge) { %><span class="nav-badge"><%= n.badge %></span><% } %></a><% }) %>
           <div class="um-sep"></div>
           <a href="/logout" class="um-out"><%- ic('logout') %><span>Logout</span></a>
         </div>

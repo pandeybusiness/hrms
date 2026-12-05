@@ -463,3 +463,38 @@ textarea{min-height:70px}
 .um-pop a:hover,.um-pop a.on{background:#f3f7fc;color:var(--navy);text-decoration:none}.um-pop a:hover .i{color:var(--pri)}
 .um-sep{height:1px;background:var(--bd);margin:4px 0}
 .um-pop a.um-out:hover{background:#fff5f5;color:var(--red)}.um-pop a.um-out:hover .i{color:var(--red)}
+/* ---------- attendance & leave ---------- */
+.hide{display:none!important}.txt-red{color:var(--red)}
+.pills a .cnt{display:inline-block;min-width:16px;padding:0 5px;margin-left:3px;border-radius:9px;background:var(--acc);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.att-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
+.att-kpis .kpi{border-top-color:#cbd5e1}.att-kpis .kpi.k-green{border-top-color:#22c55e}.att-kpis .kpi.k-amber{border-top-color:var(--acc)}.att-kpis .kpi.k-blue{border-top-color:var(--pri)}.att-kpis .kpi.k-red{border-top-color:var(--red)}
+.kpi-n{font-family:Poppins,sans-serif;font-size:24px;font-weight:600;color:var(--navy);line-height:1.2}
+.kpi.on{background:#f3f8ff;box-shadow:inset 0 0 0 1.5px var(--pri)}
+@media(max-width:1000px){.att-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+select.att-st.st-present,select.att-st.st-wfh{background-color:#ecfdf5}select.att-st.st-absent,select.att-st.st-lwp{background-color:#fef2f2}
+select.att-st.st-half_day{background-color:#fffbeb}select.att-st.st-leave{background-color:#f5f3ff}
+.att-legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:12px 16px;border-bottom:1px solid var(--bd);font-size:11.5px;color:var(--mut)}
+.att-legend span{display:inline-flex;align-items:center;gap:5px}
+.att-legend i{font-style:normal;display:inline-block;min-width:22px;padding:1px 4px;border-radius:4px;text-align:center;font-size:10px;font-weight:600;color:#334155;background:#f1f5f9}
+.att-scroll{overflow-x:auto}
+.att-reg{border-collapse:separate;border-spacing:0;width:100%;font-size:10.5px}
+.att-reg th,.att-reg td{border:0;border-bottom:1px solid #eef2f7;border-right:1px solid #f3f5f9;padding:5px 2px;text-align:center;min-width:26px}
+.att-reg thead th{background:#f8fafc;color:#64748b;font-weight:600;position:sticky;top:0}
+.att-reg thead th small{font-size:9px;color:#94a3b8;font-weight:500}
+.att-reg .sticky-c{position:sticky;left:0;background:#fff;text-align:left;min-width:170px;padding:6px 10px;z-index:1;box-shadow:1px 0 0 var(--bd)}
+.att-reg thead .sticky-c{background:#f8fafc;z-index:2}
+.att-reg .tot{background:#fafbfd;font-weight:600;color:var(--navy);min-width:34px}.att-reg .tot.lop{background:#fff7ed;color:#c2410c}
+.a-present{background:#dcfce7!important;color:#166534}.a-wfh{background:#dbeafe!important;color:#1e40af}.a-half_day{background:#fef3c7!important;color:#92400e}
+.a-leave{background:#ede9fe!important;color:#5b21b6}.a-absent{background:#fee2e2!important;color:#b91c1c}.a-lwp{background:#fecaca!important;color:#991b1b}
+.a-holiday{background:#e0f2fe!important;color:#0369a1}.a-week_off{background:#f1f5f9!important;color:#94a3b8}.a-unmarked{background:#fff!important;color:#ef4444;font-weight:700}
+.att-reg td.a-na{background:repeating-linear-gradient(45deg,#fafafa,#fafafa 3px,#f1f1f1 3px,#f1f1f1 6px)!important}
+.is-late{position:relative}.is-late::after{content:"";position:absolute;top:2px;right:2px;width:5px;height:5px;border-radius:50%;background:var(--acc)}
+.late-dot{width:8px!important;min-width:8px!important;height:8px;border-radius:50%!important;background:var(--acc)!important;padding:0!important}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px}
+.cal b{font-size:10.5px;color:var(--mut);font-weight:600;padding:2px 0}
+.cal span{padding:7px 0;border-radius:7px;background:#f8fafc;color:#475569}
+.lv-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:14px}
+.lv-card{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
+.lv-top{display:flex;align-items:center;gap:8px}.lv-code{background:#eef3fa;color:var(--navy);font-weight:700;font-size:10.5px;padding:2px 7px;border-radius:5px}
+.lv-n{font-family:Poppins,sans-serif;font-size:24px;font-weight:600;color:var(--navy);margin:6px 0 4px}.lv-n small{font-size:13px;color:var(--mut);font-weight:500}
+.lv-bar{height:5px;background:#eef2f7;border-radius:3px;overflow:hidden;margin-bottom:6px}.lv-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pri),var(--navy))}

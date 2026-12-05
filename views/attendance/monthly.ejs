@@ -1,25 +1,51 @@
 <%- include('../partials/header') %>
 <%
-  const code = { present: 'P', absent: 'A', half_day: 'H', wfh: 'W', leave: 'L', lwp: 'LW', holiday: 'HO', week_off: 'WO' };
+  const prevM = (function () { const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 2, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
+  const nextM = (function () { const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
+  const dow = function (d) { return ['S','M','T','W','T','F','S'][new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, d).getDay()]; };
+  const hm = function (m) { return m ? Math.floor(m / 60) + 'h' : '–'; };
+  const T = { present: 0, absent: 0, late: 0, leave: 0, lop: 0 };
+  employees.forEach(function (e) { const m = sum[e.id]; T.present += m.present + m.wfh + m.half_day / 2; T.absent += m.absent + m.lwp + m.unmarkedLop; T.late += m.late; T.leave += m.leave; T.lop += m.lop; });
 %>
 <div class="toolbar">
-  <form method="get" action="/attendance/monthly" class="inline-form"><div class="f"><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></div></form>
+  <form method="get" action="/attendance/monthly" class="inline-form">
+    <a href="/attendance/monthly?month=<%= prevM %>" class="btn btn-light">‹</a>
+    <div class="f"><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></div>
+    <a href="/attendance/monthly?month=<%= nextM %>" class="btn btn-light">›</a>
+  </form>
   <span class="grow"></span>
   <a href="/attendance" class="btn btn-light">Daily attendance</a>
+  <a href="/attendance/monthly?month=<%= month %>&format=csv" class="btn">⬇ Download Excel</a>
 </div>
-<div class="card table-wrap">
-  <h2><%= u.monthLabel(month) %></h2>
-  <p class="small muted">P Present · A Absent · H Half day · W WFH · L Paid leave · LW Leave without pay · HO Holiday · WO Week off. LOP for payroll = A + LW + ½ H.</p>
-  <table class="att" style="border-collapse:collapse;width:100%">
-    <tr><th style="text-align:left">Employee</th><% for (let d = 1; d <= dim; d++) { %><th><%= d %></th><% } %><th>P</th><th>LOP</th></tr>
-    <% employees.forEach(function (e) {
-      const g = grid[e.id] || {}; let p = 0, lop = 0;
-      Object.values(g).forEach(function (st) { if (['present','wfh'].includes(st)) p++; if (st === 'half_day') { p += 0.5; lop += 0.5; } if (['absent','lwp'].includes(st)) lop++; });
-    %><tr>
-      <td style="text-align:left;white-space:nowrap"><b><%= e.emp_code %></b> <%= e.full_name %></td>
-      <% for (let d = 1; d <= dim; d++) { const st = g[d]; %><td class="<%= st ? 'a-' + st : '' %>"><%= st ? code[st] : '' %></td><% } %>
-      <td><b><%= p %></b></td><td><b><%= lop %></b></td>
+
+<div class="kpis">
+  <div class="kpi"><div class="kpi-l">Employees</div><b><%= employees.length %></b><div class="kpi-s"><%= u.monthLabel(month) %></div></div>
+  <div class="kpi"><div class="kpi-l">Late marks</div><b><%= T.late %></b><div class="kpi-s"><%= rules.latePerHalf ? 'every ' + rules.latePerHalf + ' = ½ day LOP' : 'no late penalty' %></div></div>
+  <div class="kpi"><div class="kpi-l">Paid leave days</div><b><%= T.leave %></b><div class="kpi-s">approved leave</div></div>
+  <div class="kpi"><div class="kpi-l">Total LOP days</div><b><%= T.lop %></b><div class="kpi-s">goes to payroll</div></div>
+</div>
+
+<div class="card table-wrap" style="padding:0">
+  <div class="att-legend">
+    <span><i class="a-present">P</i>Present</span><span><i class="a-wfh">WFH</i>Work from home</span><span><i class="a-half_day">HD</i>Half day</span><span><i class="a-leave">L</i>Paid leave</span>
+    <span><i class="a-absent">A</i>Absent</span><span><i class="a-lwp">LWP</i>Leave w/o pay</span><span><i class="a-unmarked">–</i>Not marked<%= rules.unmarkedAbsent ? ' (LOP)' : '' %></span>
+    <span><i class="a-holiday">H</i>Holiday</span><span><i class="a-week_off">WO</i>Week off</span><span><i class="late-dot"></i>Late</span>
+  </div>
+  <% if (!employees.length) { %><div class="empty">No employees for this month.</div><% } else { %>
+  <div class="att-scroll"><table class="att att-reg">
+    <thead><tr><th class="sticky-c">Employee</th>
+      <% for (let d = 1; d <= dim; d++) { %><th><small><%= dow(d) %></small><br><%= d %></th><% } %>
+      <th class="tot">P</th><th class="tot">L</th><th class="tot">A</th><th class="tot">Late</th><th class="tot">Hrs</th><th class="tot lop">LOP</th><th class="tot">Paid</th></tr></thead>
+    <tbody>
+    <% employees.forEach(function (e) { const m = sum[e.id]; %><tr>
+      <td class="sticky-c"><a href="/employees/<%= e.id %>"><b><%= e.full_name %></b></a><div class="small muted"><%= e.emp_code %></div></td>
+      <% for (let d = 1; d <= dim; d++) { const x = m.days[d]; %><td class="<%= x.st ? 'a-' + x.st : '' %><%= x.late ? ' is-late' : '' %>" title="<%= x.in ? 'In ' + x.in : '' %><%= x.out ? ' · Out ' + x.out : '' %><%= x.late ? ' · Late ' + x.late + ' min' : '' %>"><%= x.st && x.st !== 'na' ? CODE[x.st] : '' %></td><% } %>
+      <td class="tot"><%= m.present + m.wfh + m.half_day / 2 %></td><td class="tot"><%= m.leave %></td><td class="tot"><%= m.absent + m.lwp + m.unmarkedLop %></td>
+      <td class="tot"><%= m.late %></td><td class="tot"><%= hm(m.work_min) %></td><td class="tot lop" title="<%= m.note %>"><b><%= m.lop %></b></td><td class="tot"><b><%= m.paidDays %></b></td>
     </tr><% }) %>
-  </table>
+    </tbody>
+  </table></div>
+  <p class="small muted" style="padding:10px 16px">LOP = Absent + LWP + ½ × Half day<%= rules.unmarkedAbsent ? ' + Not marked' : '' %><%= rules.latePerHalf ? ' + ½ day per ' + rules.latePerHalf + ' late marks' : '' %> + days before joining / after exit. Hover a LOP number to see the break-up. Rules: Settings → Attendance &amp; Leave.</p>
+  <% } %>
 </div>
 <%- include('../partials/footer') %>

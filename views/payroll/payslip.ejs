@@ -3,7 +3,7 @@
 <title>Payslip <%= u.monthLabel(p.month) %> – <%= p.full_name %></title><link rel="stylesheet" href="/style.css?v=<%= locals.assetV || 7 %>"></head>
 <body class="public">
 <div class="pub-main">
-  <div class="no-print toolbar"><a href="javascript:history.back()" class="btn btn-light">← Back</a><span class="grow"></span><button class="btn" onclick="window.print()">🖨 Print / Save as PDF</button></div>
+  <div class="no-print toolbar"><a href="javascript:history.back()" class="btn btn-light">← Back</a><span class="grow"></span><button class="btn btn-light" onclick="window.print()">🖨 Print</button><a class="btn" href="/payslips/<%= p.id %>.pdf?dl=1">⬇ Download PDF</a></div>
   <div class="paper">
     <div class="lh">
       <div>

@@ -1,43 +1,66 @@
 <%- include('../partials/header') %>
+<%
+  const hm = function (m) { return m ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : ''; };
+  const isToday = date === u.ymd();
+  const link = function (f) { return '/attendance?date=' + date + (f ? '&f=' + f : '') + (q ? '&q=' + encodeURIComponent(q) : ''); };
+%>
 <div class="toolbar">
   <form method="get" action="/attendance" class="inline-form">
+    <a href="/attendance?date=<%= u.addDays(date, -1) %>" class="btn btn-light" title="Previous day">‹</a>
     <div class="f"><input type="date" name="date" value="<%= date %>" onchange="this.form.submit()"></div>
-    <a href="/attendance?date=<%= u.addDays(date, -1) %>" class="btn btn-light">‹ Prev</a>
-    <a href="/attendance" class="btn btn-light">Today</a>
-    <a href="/attendance?date=<%= u.addDays(date, 1) %>" class="btn btn-light">Next ›</a>
+    <a href="/attendance?date=<%= u.addDays(date, 1) %>" class="btn btn-light" title="Next day">›</a>
+    <% if (!isToday) { %><a href="/attendance" class="btn btn-light">Today</a><% } %>
+    <div class="f"><input type="search" name="q" value="<%= q %>" placeholder="Search employee…" style="width:200px"></div>
+    <% if (filter) { %><input type="hidden" name="f" value="<%= filter %>"><% } %>
   </form>
   <span class="grow"></span>
+  <span class="small muted">Shift <%= s.shift_start %>–<%= s.shift_end %> · grace <%= s.grace_minutes %> min</span>
   <a href="/attendance/monthly?month=<%= date.slice(0, 7) %>" class="btn btn-light">Monthly register</a>
 </div>
+
+<div class="kpis att-kpis">
+  <a href="<%= link('') %>" class="kpi <%= !filter ? 'on' : '' %>"><div class="kpi-n"><%= k.total %></div><div class="kpi-l">Employees</div></a>
+  <a href="<%= link('present') %>" class="kpi k-green <%= filter === 'present' ? 'on' : '' %>"><div class="kpi-n"><%= k.present %></div><div class="kpi-l">Present</div></a>
+  <a href="<%= link('late') %>" class="kpi k-amber <%= filter === 'late' ? 'on' : '' %>"><div class="kpi-n"><%= k.late %></div><div class="kpi-l">Late</div></a>
+  <a href="<%= link('leave') %>" class="kpi k-blue <%= filter === 'leave' ? 'on' : '' %>"><div class="kpi-n"><%= k.leave %></div><div class="kpi-l">On leave</div></a>
+  <a href="<%= link('absent') %>" class="kpi k-red <%= filter === 'absent' ? 'on' : '' %>"><div class="kpi-n"><%= k.absent %></div><div class="kpi-l">Absent</div></a>
+  <a href="<%= link('unmarked') %>" class="kpi <%= filter === 'unmarked' ? 'on' : '' %>"><div class="kpi-n"><%= k.unmarked %></div><div class="kpi-l">Not marked</div></a>
+</div>
+
 <% if (holiday) { %><div class="alert alert-info">Holiday: <b><%= holiday.name %></b></div><% } %>
 <% if (isOff) { %><div class="alert alert-info">This is a weekly off day.</div><% } %>
-<form method="post" action="/attendance" class="card table-wrap">
+
+<form method="post" action="/attendance" class="card table-wrap" style="padding:0">
   <%- csrfField %>
   <input type="hidden" name="date" value="<%= date %>">
-  <div class="card-h">
-    <h2><%= u.fdate(date) %></h2>
+  <div class="card-h" style="padding:12px 16px 0">
+    <h2><%= u.fdate(date) %><% if (isToday) { %> <span class="badge badge-blue">Today</span><% } %></h2>
     <div class="form-actions">
-      <button type="button" class="btn btn-sm btn-light" onclick="setAll('present')">All present</button>
+      <button type="button" class="btn btn-sm btn-light" onclick="setAll('present')">Mark all present</button>
       <% if (holiday || isOff) { %><button type="button" class="btn btn-sm btn-light" onclick="setAll('<%= holiday ? 'holiday' : 'week_off' %>')">All <%= holiday ? 'holiday' : 'week off' %></button><% } %>
-      <button class="btn btn-sm">Save attendance</button>
+      <% if (k.unmarked && !holiday && !isOff && date <= u.ymd()) { %><button type="submit" form="markAbsent" class="btn btn-sm btn-light">Mark <%= k.unmarked %> not-marked as Absent</button><% } %>
+      <button class="btn btn-sm">Save</button>
     </div>
   </div>
-  <% if (!employees.length) { %><div class="empty">No active employees.</div><% } else { %>
+  <% if (!employees.length) { %><div class="empty">No employees<%= filter || q ? ' match this filter' : '' %>.</div><% } else { %>
   <table class="t">
-    <tr><th>Employee</th><th>Status</th><th>In</th><th>Out</th><th>Note</th></tr>
-    <% employees.forEach(function (e) { const k = 'e' + e.id; %><tr>
-      <td><b><%= e.emp_code %></b> <%= e.full_name %><div class="small muted"><%= e.dept || '' %></div></td>
-      <td><select name="st[<%= k %>]" class="att-st" style="min-width:150px">
+    <tr><th>Employee</th><th>Status</th><th>Check in</th><th>Check out</th><th>Worked</th><th>Note</th></tr>
+    <% employees.forEach(function (e) { const k2 = 'e' + e.id; %><tr>
+      <td><b><%= e.full_name %></b><div class="small muted"><%= e.emp_code %><%= e.dept ? ' · ' + e.dept : '' %></div></td>
+      <td><select name="st[<%= k2 %>]" class="att-st st-<%= e.status || 'none' %>" style="min-width:140px">
         <option value="">— not marked —</option>
         <% Object.keys(ATT_STATUSES).forEach(function (st) { %><option value="<%= st %>" <%= e.status === st ? 'selected' : '' %>><%= ATT_STATUSES[st] %></option><% }) %>
       </select></td>
-      <td><input type="time" name="in[<%= k %>]" value="<%= e.check_in ? e.check_in.slice(0, 5) : '' %>" class="w110">
+      <td class="nowrap"><input type="time" name="in[<%= k2 %>]" value="<%= e.check_in ? e.check_in.slice(0, 5) : '' %>" class="w110">
+        <% if (Number(e.late_min) > 0) { %><span class="badge badge-amber" title="Late by <%= e.late_min %> min">Late <%= e.late_min %>m</span><% } %>
         <% if (e.in_lat) { %><div class="small"><a href="https://www.google.com/maps?q=<%= e.in_lat %>,<%= e.in_lng %>" target="_blank" rel="noopener">📍 <%= e.in_location || 'Map' %><%= e.in_distance != null ? ' · ' + e.in_distance + ' m' : '' %></a></div><% } %></td>
-      <td><input type="time" name="out[<%= k %>]" value="<%= e.check_out ? e.check_out.slice(0, 5) : '' %>" class="w110">
+      <td class="nowrap"><input type="time" name="out[<%= k2 %>]" value="<%= e.check_out ? e.check_out.slice(0, 5) : '' %>" class="w110">
         <% if (e.out_lat) { %><div class="small"><a href="https://www.google.com/maps?q=<%= e.out_lat %>,<%= e.out_lng %>" target="_blank" rel="noopener">📍 <%= e.out_location || 'Map' %><%= e.out_distance != null ? ' · ' + e.out_distance + ' m' : '' %></a></div><% } %></td>
-      <td><input type="text" name="note[<%= k %>]" value="<%= e.note || '' %>"></td>
+      <td class="nowrap"><%= hm(e.work_min) || (e.check_in && !e.check_out ? '' : '') %><% if (e.check_in && !e.check_out) { %><span class="small muted"><%= isToday ? 'Working…' : 'No check-out' %></span><% } %></td>
+      <td><input type="text" name="note[<%= k2 %>]" value="<%= e.note || '' %>"></td>
     </tr><% }) %>
   </table>
-  <button class="btn mt">Save attendance</button><% } %>
+  <div style="padding:12px 16px"><button class="btn">Save attendance</button></div><% } %>
 </form>
+<form id="markAbsent" method="post" action="/attendance/mark-absent" data-confirm="Mark everyone without attendance on <%= u.fdate(date) %> as Absent?"><%- csrfField %><input type="hidden" name="date" value="<%= date %>"></form>
 <%- include('../partials/footer') %>

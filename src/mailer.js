@@ -99,10 +99,17 @@ ${BTN('{{login_url}}', 'Open HRMS Portal')}${SIGN}`,
 ${INFO([['Leave type', '{{leave_type}}'], ['From', '{{from_date}}'], ['To', '{{to_date}}'], ['Days', '{{days}}']])}
 <p>{{note}}</p>${SIGN}`,
   },
+  leave_approval_request: {
+    label: 'Manager / HR: leave request to approve',
+    subject: 'Leave request: {{employee_name}} ({{days}} day(s))',
+    body: `<p>Dear {{approver_name}},</p><p>{{employee_name}} has applied for leave and it is waiting for your approval.</p>
+${INFO([['Leave type', '{{leave_type}}'], ['From', '{{from_date}}'], ['To', '{{to_date}}'], ['Days', '{{days}}'], ['Reason', '{{reason}}'], ['Status', '{{stage}}']])}
+${BTN('{{link}}', 'Review Request')}${SIGN}`,
+  },
   payslip: {
     label: 'Employee: payslip published',
     subject: 'Payslip for {{month}} – {{company_name}}',
-    body: `<p>Dear {{employee_name}},</p><p>Your payslip for <strong>{{month}}</strong> is now available. Net pay: <strong>{{net_pay}}</strong>.</p>${BTN('{{payslip_link}}', 'View Payslip')}${SIGN}`,
+    body: `<p>Dear {{employee_name}},</p><p>Your payslip for <strong>{{month}}</strong> is now available. Net pay: <strong>{{net_pay}}</strong>. The payslip PDF is attached to this email.</p>${BTN('{{payslip_link}}', 'View Payslip')}${SIGN}`,
   },
   hr_new_application: {
     label: 'HR: new application',
@@ -225,6 +232,7 @@ async function sendTemplate(key, to, vars = {}, opts = {}) {
 
 /** Sample values used to preview templates in Settings. */
 const SAMPLE_VARS = {
+  approver_name: 'Amit Verma', reason: 'Family function', stage: 'Waiting for manager approval',
   candidate_name: 'Ravi Kumar', candidate_email: 'ravi@example.com', candidate_phone: '98765 43210', job_title: 'Academic Counsellor',
   round_name: 'HR Round', interview_datetime: '08 Dec 2026, 11:00 AM', duration: '30', mode: 'In-person', location: 'Noida office', interviewer: 'Priya Sharma',
   designation: 'Academic Counsellor', ctc_annual: '₹3,84,000.00', joining_date: '15 Dec 2026', expiry_date: '12 Dec 2026', offer_link: 'https://hrms.custin.in/offer/sample',

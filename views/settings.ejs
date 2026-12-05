@@ -93,6 +93,37 @@
 <script>window.MAIL_PROVIDERS = <%- JSON.stringify(MAIL_PROVIDERS) %>;</script>
 <% } %>
 
+<% if (tab === 'attendance') { %>
+<form method="post" action="/settings" class="card" style="max-width:900px">
+  <%- csrfField %><input type="hidden" name="tab" value="attendance">
+  <h2>Shift timing</h2>
+  <div class="grid g4">
+    <div class="f"><label>Shift starts</label><input type="time" name="shift_start" value="<%= s.shift_start %>"></div>
+    <div class="f"><label>Shift ends</label><input type="time" name="shift_end" value="<%= s.shift_end %>"></div>
+    <div class="f"><label>Grace time (minutes)</label><input type="number" min="0" name="grace_minutes" value="<%= s.grace_minutes %>"></div>
+    <div class="f"><label>Late marks = ½ day LOP</label><input type="number" min="0" name="late_per_halfday" value="<%= s.late_per_halfday %>"></div>
+  </div>
+  <p class="hint">Check-in after shift start + grace time is a <b>late mark</b>. Every <b><%= s.late_per_halfday || 0 %></b> late marks in a month = ½ day LOP (0 = no late penalty). Weekly off days are set in Settings → Company.</p>
+  <h2 class="mt">Working hours</h2>
+  <div class="grid g4">
+    <div class="f"><label>Full day = at least (hours)</label><input type="number" step="0.25" min="0" name="full_day_hours" value="<%= s.full_day_hours %>"></div>
+    <div class="f"><label>Half day = at least (hours)</label><input type="number" step="0.25" min="0" name="half_day_hours" value="<%= s.half_day_hours %>"></div>
+  </div>
+  <p class="hint">On check-out the day becomes <b>Half day</b> if worked hours are below the full-day hours, and <b>Absent</b> if below the half-day hours. Set full day to 0 to switch this off.</p>
+  <h2 class="mt">Payroll &amp; approvals</h2>
+  <label class="check mb"><input type="checkbox" name="unmarked_absent" value="1" <%= s.unmarked_absent === '1' ? 'checked' : '' %>> Count past working days with <b>no attendance</b> as absent (LOP) in payroll</label>
+  <label class="check mb"><input type="checkbox" name="geofence_enabled" value="1" <%= s.geofence_enabled === '1' ? 'checked' : '' %>> Allow mobile check-in only inside an office location (Attendance → Office Locations)</label>
+  <div class="f" style="max-width:420px"><label>Leave approval</label>
+    <select name="leave_approval">
+      <option value="manager_hr" <%= s.leave_approval !== 'hr' ? 'selected' : '' %>>Reporting manager → then HR</option>
+      <option value="hr" <%= s.leave_approval === 'hr' ? 'selected' : '' %>>HR only</option>
+    </select>
+  </div>
+  <p class="hint">With "Reporting manager → HR", the request first goes to the employee's <b>Reporting to</b> person (if they have a login), then to HR for final approval. Leave quota, monthly credit and carry forward are set in Leaves → Balances.</p>
+  <button class="btn">Save</button>
+</form>
+<% } %>
+
 <% if (tab === 'payroll') { %>
 <form method="post" action="/settings" class="card" style="max-width:860px">
   <%- csrfField %><input type="hidden" name="tab" value="payroll">

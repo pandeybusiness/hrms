@@ -1,24 +1,52 @@
 <%- include('../partials/header') %>
-<div class="pills">
-  <% ['pending','approved','rejected','cancelled','all'].forEach(function (x) { %><a href="/leaves?status=<%= x %>" class="<%= status === x ? 'active' : '' %>"><%= x[0].toUpperCase() + x.slice(1) %></a><% }) %>
+<div class="toolbar">
+  <div class="pills" style="margin:0">
+    <% Object.keys(LEAVE_TABS).forEach(function (x) { %><a href="/leaves?status=<%= x %>" class="<%= status === x ? 'active' : '' %>"><%= LEAVE_TABS[x] %><% if (counts[x]) { %> <span class="cnt"><%= counts[x] %></span><% } %></a><% }) %>
+  </div>
+  <span class="grow"></span>
+  <button type="button" class="btn" onclick="document.getElementById('addLeave').classList.toggle('hide')">+ Record leave</button>
 </div>
-<div class="card table-wrap">
-  <% if (!requests.length) { %><div class="empty">No <%= status === 'all' ? '' : status %> leave requests.</div><% } else { %>
+
+<form method="post" action="/leaves/add" class="card hide" id="addLeave">
+  <%- csrfField %>
+  <h2>Record leave for an employee <span class="small muted">(auto-approved)</span></h2>
+  <div class="grid g4">
+    <div class="f"><label>Employee</label><select name="employee_id" required><option value="">—</option><% employees.forEach(function (e) { %><option value="<%= e.id %>"><%= e.full_name %> (<%= e.emp_code %>)</option><% }) %></select></div>
+    <div class="f"><label>Leave type</label><select name="leave_type_id" required><% types.filter(function (t) { return t.active; }).forEach(function (t) { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></div>
+    <div class="f"><label>From</label><input type="date" name="from_date" required></div>
+    <div class="f"><label>To</label><input type="date" name="to_date"></div>
+  </div>
+  <div class="add-bar" style="padding:0">
+    <label class="check"><input type="checkbox" name="half_day" value="1"> Half day</label>
+    <input type="text" name="reason" placeholder="Reason">
+    <button class="btn">Save leave</button>
+  </div>
+</form>
+
+<% if (status !== 'balances') { %>
+<div class="card table-wrap" style="padding:0">
+  <% if (!requests.length) { %><div class="empty">No <%= status === 'all' ? '' : LEAVE_TABS[status].toLowerCase() %> leave requests.</div><% } else { %>
   <table class="t">
-    <tr><th>Employee</th><th>Type</th><th>Dates</th><th class="num">Days</th><th>Reason</th><th>Applied</th><th>Status</th><th></th></tr>
-    <% requests.forEach(function (r) { %><tr>
-      <td><b><%= r.emp_code %></b> <a href="/employees/<%= r.employee_id %>?tab=leaves"><%= r.full_name %></a></td>
+    <tr><th>Employee</th><th>Type</th><th>Dates</th><th class="num">Days</th><th>Reason</th><th>Approval</th><th>Status</th><th></th></tr>
+    <% requests.forEach(function (r) { const open = ['pending', 'pending_manager'].includes(r.status); %><tr>
+      <td><a href="/employees/<%= r.employee_id %>?tab=leaves"><b><%= r.full_name %></b></a><div class="small muted"><%= r.emp_code %> · applied <%= u.fdate(r.created_at) %></div></td>
       <td><%= r.type_name %><%= r.is_paid ? '' : ' (unpaid)' %></td>
-      <td class="nowrap"><%= u.fdate(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + u.fdate(r.to_date) : '' %><%= r.half_day ? ' (half)' : '' %></td>
+      <td class="nowrap"><%= u.fdate(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + u.fdate(r.to_date) : '' %><%= r.half_day ? ' (½)' : '' %></td>
       <td class="num"><%= r.days %></td>
-      <td style="max-width:260px"><%= r.reason || '' %><% if (r.review_note) { %><div class="small muted">HR: <%= r.review_note %></div><% } %></td>
-      <td class="nowrap"><%= u.fdate(r.created_at) %></td>
+      <td style="max-width:240px"><%= r.reason || '' %></td>
+      <td class="small" style="max-width:220px">
+        <% if (r.manager_name) { %>
+          <div><b><%= r.manager_name %></b> (manager): <%= r.status === 'pending_manager' ? 'waiting' : r.manager_at ? (r.status === 'rejected' && !r.reviewed_by ? 'rejected' : 'approved ' + u.fdate(r.manager_at)) : '—' %></div>
+          <% if (r.manager_note) { %><div class="muted">“<%= r.manager_note %>”</div><% } %>
+        <% } else { %><span class="muted">HR only</span><% } %>
+        <% if (r.review_note && r.review_note !== r.manager_note) { %><div class="muted">HR: <%= r.review_note %></div><% } %>
+      </td>
       <td><%- u.badge(r.status) %></td>
-      <td>
-        <% if (r.status === 'pending') { %>
+      <td class="nowrap">
+        <% if (open) { %>
         <form method="post" action="/leaves/<%= r.id %>/review" class="inline-form"><%- csrfField %>
-          <div class="f"><input type="text" name="note" placeholder="Note (optional)" style="width:140px"></div>
-          <button class="btn btn-sm btn-green" name="action" value="approve">Approve</button>
+          <div class="f"><input type="text" name="note" placeholder="Note" style="width:120px"></div>
+          <button class="btn btn-sm btn-green" name="action" value="approve" <%- r.status === 'pending_manager' ? 'title="Approve without waiting for the manager"' : '' %>>Approve</button>
           <button class="btn btn-sm btn-red" name="action" value="reject">Reject</button>
         </form>
         <% } %>
@@ -26,41 +54,48 @@
     </tr><% }) %>
   </table><% } %>
 </div>
-
-<div class="grid g2">
-  <form method="post" action="/leaves/add" class="card">
-    <%- csrfField %>
-    <h2>Record leave for an employee</h2>
-    <div class="grid g2">
-      <div class="f"><label>Employee</label><select name="employee_id" required><option value="">—</option><% employees.forEach(function (e) { %><option value="<%= e.id %>"><%= e.emp_code %> – <%= e.full_name %></option><% }) %></select></div>
-      <div class="f"><label>Leave type</label><select name="leave_type_id" required><% types.filter(function (t) { return t.active; }).forEach(function (t) { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></div>
-      <div class="f"><label>From</label><input type="date" name="from_date" required></div>
-      <div class="f"><label>To</label><input type="date" name="to_date"></div>
-    </div>
-    <label class="check mb"><input type="checkbox" name="half_day" value="1"> Half day (single date)</label>
-    <div class="f"><input type="text" name="reason" placeholder="Reason"></div>
-    <button class="btn">Record (auto-approved)</button>
-  </form>
-
-  <div class="card" id="types">
-    <h2>Leave types &amp; yearly quota</h2>
-    <table class="t">
-      <tr><th>Name</th><th>Code</th><th>Quota</th><th>Paid</th><th>Active</th><th></th></tr>
-      <% types.forEach(function (t) { const fid = 'lt' + t.id; %><tr>
-        <td><input form="<%= fid %>" type="text" name="name" value="<%= t.name %>"></td>
-        <td><input form="<%= fid %>" type="text" name="code" value="<%= t.code %>" class="w70"></td>
-        <td><input form="<%= fid %>" type="number" step="0.5" name="annual_quota" value="<%= t.annual_quota %>" class="w70"></td>
-        <td><input form="<%= fid %>" type="checkbox" name="is_paid" value="1" <%= t.is_paid ? 'checked' : '' %>></td>
-        <td><input form="<%= fid %>" type="checkbox" name="active" value="1" <%= t.active ? 'checked' : '' %>></td>
-        <td><button form="<%= fid %>" class="btn btn-sm btn-light">Save</button></td>
-      </tr><% }) %>
-      <tr>
-        <td><input form="ltnew" type="text" name="name" placeholder="New type"></td><td><input form="ltnew" type="text" name="code" class="w70"></td>
-        <td><input form="ltnew" type="number" step="0.5" name="annual_quota" class="w70" value="0"></td><td><input form="ltnew" type="checkbox" name="is_paid" value="1" checked></td><td></td>
-        <td><button form="ltnew" class="btn btn-sm">Add</button></td></tr>
-    </table>
-    <% types.forEach(function (t) { %><form id="lt<%= t.id %>" method="post" action="/leave-types"><%- csrfField %><input type="hidden" name="id" value="<%= t.id %>"></form><% }) %>
-    <form id="ltnew" method="post" action="/leave-types"><%- csrfField %></form>
-  </div>
+<% } else { %>
+<div class="card table-wrap" style="padding:0">
+  <div class="card-h" style="padding:12px 16px 0"><h2>Leave balances <%= year %></h2>
+    <form method="get" class="inline-form"><input type="hidden" name="status" value="balances"><div class="f"><select name="year" onchange="this.form.submit()"><% for (let y = new Date().getFullYear() + 1; y >= new Date().getFullYear() - 3; y--) { %><option <%= y === year ? 'selected' : '' %>><%= y %></option><% } %></select></div></form></div>
+  <% const paid = types.filter(function (t) { return t.active && t.is_paid; }); %>
+  <% if (!balances.length) { %><div class="empty">No active employees.</div><% } else { %>
+  <table class="t">
+    <tr><th>Employee</th><% paid.forEach(function (t) { %><th class="num" title="<%= t.name %>"><%= t.code %> <span class="muted small">avail / total</span></th><% }) %></tr>
+    <% balances.forEach(function (row) { %><tr>
+      <td><a href="/employees/<%= row.e.id %>?tab=leaves"><b><%= row.e.full_name %></b></a><div class="small muted"><%= row.e.emp_code %><%= row.e.date_of_joining ? ' · joined ' + u.fdate(row.e.date_of_joining) : '' %></div></td>
+      <% paid.forEach(function (t) { const b = row.b.find(function (x) { return x.id === t.id; }) || {}; %>
+        <td class="num" title="Credited <%= b.entitled %><%= b.carried ? ' + carried ' + b.carried : '' %> · used <%= b.used %><%= b.pending ? ' · pending ' + b.pending : '' %>"><b class="<%= b.available <= 0 ? 'txt-red' : '' %>"><%= b.available %></b> <span class="muted">/ <%= b.total %></span></td>
+      <% }) %>
+    </tr><% }) %>
+  </table><% } %>
 </div>
+
+<div class="card table-wrap" id="types" style="padding:0">
+  <div class="card-h" style="padding:12px 16px 0"><h2>Leave policy</h2></div>
+  <table class="t">
+    <tr><th>Leave type</th><th>Code</th><th class="num">Days / year</th><th>Credit</th><th class="num">Carry forward (max)</th><th>Paid</th><th>Active</th><th></th></tr>
+    <% types.forEach(function (t) { const fid = 'lt' + t.id; %><tr>
+      <td><input form="<%= fid %>" type="text" name="name" value="<%= t.name %>"></td>
+      <td><input form="<%= fid %>" type="text" name="code" value="<%= t.code %>" class="w70"></td>
+      <td class="num"><input form="<%= fid %>" type="number" step="0.5" name="annual_quota" value="<%= t.annual_quota %>" class="w70"></td>
+      <td><select form="<%= fid %>" name="accrual"><option value="yearly" <%= t.accrual !== 'monthly' ? 'selected' : '' %>>Full year on 1 Jan</option><option value="monthly" <%= t.accrual === 'monthly' ? 'selected' : '' %>>Monthly (1/12 each month)</option></select></td>
+      <td class="num"><input form="<%= fid %>" type="number" step="0.5" min="0" name="carry_forward" value="<%= t.carry_forward %>" class="w70"></td>
+      <td><input form="<%= fid %>" type="checkbox" name="is_paid" value="1" <%= t.is_paid ? 'checked' : '' %>></td>
+      <td><input form="<%= fid %>" type="checkbox" name="active" value="1" <%= t.active ? 'checked' : '' %>></td>
+      <td><button form="<%= fid %>" class="btn btn-sm btn-light">Save</button></td>
+    </tr><% }) %>
+    <tr>
+      <td><input form="ltnew" type="text" name="name" placeholder="New leave type"></td><td><input form="ltnew" type="text" name="code" class="w70" placeholder="CODE"></td>
+      <td class="num"><input form="ltnew" type="number" step="0.5" name="annual_quota" class="w70" value="0"></td>
+      <td><select form="ltnew" name="accrual"><option value="yearly">Full year on 1 Jan</option><option value="monthly">Monthly (1/12 each month)</option></select></td>
+      <td class="num"><input form="ltnew" type="number" step="0.5" min="0" name="carry_forward" class="w70" value="0"></td>
+      <td><input form="ltnew" type="checkbox" name="is_paid" value="1" checked></td><td></td>
+      <td><button form="ltnew" class="btn btn-sm">Add</button></td></tr>
+  </table>
+  <p class="small muted" style="padding:10px 16px">Employees joining mid-year get a pro-rated quota from their joining month. "Carry forward" moves unused days (up to the max) into next year. Unpaid types (LWP) have no balance and are deducted in payroll.</p>
+  <% types.forEach(function (t) { %><form id="lt<%= t.id %>" method="post" action="/leave-types"><%- csrfField %><input type="hidden" name="id" value="<%= t.id %>"></form><% }) %>
+  <form id="ltnew" method="post" action="/leave-types"><%- csrfField %></form>
+</div>
+<% } %>
 <%- include('../partials/footer') %>

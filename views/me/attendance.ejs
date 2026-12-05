@@ -1,12 +1,39 @@
 <%- include('../partials/header') %>
+<%
+  const y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)) - 1;
+  const first = new Date(y, mo, 1).getDay();
+  const hm = function (x) { return x ? Math.floor(x / 60) + 'h ' + String(x % 60).padStart(2, '0') + 'm' : '–'; };
+%>
 <div class="toolbar">
   <form method="get" class="inline-form"><div class="f"><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></div></form>
-  <% Object.keys(summary).forEach(function (k) { %><%- u.badge(k, k.replace('_', ' ') + ': ' + summary[k]) %><% }) %>
+  <span class="grow"></span>
+  <a href="/app" class="btn">Check in / out</a>
 </div>
-<div class="card table-wrap">
-  <% if (!rows.length) { %><div class="empty">No attendance records for <%= u.monthLabel(month) %>.</div><% } else { %>
-  <table class="t"><tr><th>Date</th><th>Status</th><th>Check in</th><th>Check out</th><th>Note</th></tr>
-    <% rows.forEach(function (r) { %><tr><td><%= u.fdate(r.att_date) %></td><td><%- u.badge(r.status) %></td><td><%= r.check_in ? r.check_in.slice(0, 5) : '-' %></td><td><%= r.check_out ? r.check_out.slice(0, 5) : '-' %></td><td><%= r.note || '' %></td></tr><% }) %>
-  </table><% } %>
+<div class="kpis">
+  <div class="kpi"><div class="kpi-l">Present</div><b><%= m.present + m.wfh + m.half_day / 2 %></b><div class="kpi-s"><%= m.half_day ? m.half_day + ' half day(s)' : 'days' %></div></div>
+  <div class="kpi"><div class="kpi-l">Late marks</div><b><%= m.late %></b><div class="kpi-s"><%= rules.latePerHalf ? rules.latePerHalf + ' late = ½ day cut' : 'after ' + s.shift_start + ' + ' + s.grace_minutes + ' min' %></div></div>
+  <div class="kpi"><div class="kpi-l">Leave / Absent</div><b><%= m.leave %> / <%= m.absent + m.lwp + m.unmarkedLop %></b><div class="kpi-s">paid leave / absent</div></div>
+  <div class="kpi"><div class="kpi-l">Hours worked</div><b><%= Math.floor(m.work_min / 60) %>h</b><div class="kpi-s">LOP days: <%= m.lop %></div></div>
+</div>
+<div class="grid g-side">
+  <div class="card table-wrap" style="padding:0">
+    <% if (!rows.length) { %><div class="empty">No attendance records for <%= u.monthLabel(month) %>.</div><% } else { %>
+    <table class="t"><tr><th>Date</th><th>Status</th><th>Check in</th><th>Check out</th><th>Worked</th><th>Note</th></tr>
+      <% rows.forEach(function (r) { %><tr><td class="nowrap"><%= u.fdate(r.att_date) %></td><td><%- u.badge(r.status) %></td>
+        <td><%= r.check_in ? r.check_in.slice(0, 5) : '–' %><% if (Number(r.late_min) > 0) { %> <span class="badge badge-amber">Late <%= r.late_min %>m</span><% } %></td>
+        <td><%= r.check_out ? r.check_out.slice(0, 5) : '–' %></td><td><%= hm(r.work_min) %></td><td class="small"><%= r.note || '' %></td></tr><% }) %>
+    </table><% } %>
+  </div>
+  <div class="card">
+    <h2><%= u.monthLabel(month) %></h2>
+    <div class="cal">
+      <% ['S','M','T','W','T','F','S'].forEach(function (d) { %><b><%= d %></b><% }) %>
+      <% for (let i = 0; i < first; i++) { %><span></span><% } %>
+      <% for (let d = 1; d <= dim; d++) { const x = m.days[d]; %><span class="<%= x.st ? 'a-' + x.st : '' %><%= x.late ? ' is-late' : '' %>" title="<%= x.st && x.st !== 'na' ? CODE[x.st] : '' %>"><%= d %></span><% } %>
+    </div>
+    <div class="att-legend" style="padding:10px 0 0;border:0">
+      <span><i class="a-present">P</i>Present</span><span><i class="a-half_day">HD</i>Half day</span><span><i class="a-leave">L</i>Leave</span><span><i class="a-absent">A</i>Absent</span><span><i class="a-unmarked">–</i>Not marked</span><span><i class="late-dot"></i>Late</span>
+    </div>
+  </div>
 </div>
 <%- include('../partials/footer') %>

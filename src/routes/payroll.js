@@ -4,6 +4,8 @@ const db = require('../db');
 const U = require('../util');
 const mailer = require('../mailer');
 const svc = require('../services');
+const { payslipPdf } = require('../pdf');
+const payslipRoute = require('./payslip');
 const { ah, flash } = require('../middleware');
 
 router.get('/payroll', ah(async (req, res) => {
@@ -120,9 +122,14 @@ router.post('/payroll/:id/email', ah(async (req, res) => {
   for (const s of slips) {
     const to = s.email || s.personal_email;
     if (!U.isEmail(to)) { fail++; continue; }
+    let attachments;
+    try {
+      const full = await payslipRoute.loadSlip(s.id);
+      attachments = [{ filename: payslipRoute.fileName(full), content: await payslipPdf(full, U), contentType: 'application/pdf' }];
+    } catch (e) { console.error('payslip pdf', e.message); }
     const r = await mailer.sendTemplate('payslip', to, {
       employee_name: s.full_name, month: U.monthLabel(run.month), net_pay: U.money(s.net_pay), payslip_link: `${svc.baseUrl(req)}/payslips/${s.id}`,
-    });
+    }, { attachments });
     if (r.ok) { ok++; await db.update('payslips', { emailed_at: U.nowSql() }, s.id); } else fail++;
   }
   flash(req, fail ? 'warning' : 'success', `Payslip emails: ${ok} sent, ${fail} failed. See Email Log for details.`);

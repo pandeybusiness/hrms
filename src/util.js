@@ -129,13 +129,13 @@ const CANDIDATE_STATUSES = {
 
 const BADGE = {
   open: 'green', active: 'green', approved: 'green', accepted: 'green', hired: 'green', selected: 'green', pass: 'green', verified: 'green', finalized: 'green', sent: 'blue', present: 'green',
-  applied: 'gray', draft: 'gray', pending: 'amber', scheduled: 'blue', interview: 'blue', shortlisted: 'blue', offered: 'blue', offer_accepted: 'green', submitted: 'blue', onboarding: 'amber', on_hold: 'amber', half_day: 'amber', wfh: 'blue',
+  applied: 'gray', draft: 'gray', pending: 'amber', pending_manager: 'amber', scheduled: 'blue', interview: 'blue', shortlisted: 'blue', offered: 'blue', offer_accepted: 'green', submitted: 'blue', onboarding: 'amber', on_hold: 'amber', half_day: 'amber', wfh: 'blue',
   closed: 'gray', inactive: 'gray', completed: 'gray', cancelled: 'gray', withdrawn: 'gray', expired: 'gray', exited: 'gray', holiday: 'gray', leave: 'amber',
   rejected: 'red', declined: 'red', offer_declined: 'red', fail: 'red', absent: 'red', failed: 'red', lwp: 'red',
 };
 function badge(status, label) {
   const s = String(status || '');
-  const text = label || CANDIDATE_STATUSES[s] || s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const text = label || CANDIDATE_STATUSES[s] || (s === 'pending_manager' ? 'With manager' : s === 'pending' ? 'Pending' : null) || s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   return `<span class="badge badge-${BADGE[s] || 'gray'}">${esc(text)}</span>`;
 }
 

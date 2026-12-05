@@ -112,4 +112,91 @@ async function letterPdf(html, { title = 'Offer Letter' } = {}) {
 
 const pdfFileName = (name, prefix = 'Offer_Letter') => `${prefix}_${String(name || 'Candidate').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')}.pdf`;
 
-module.exports = { letterPdf, pdfFileName };
+/** Company logo as a data URL with its pixel size (PNG / JPEG only – what pdfmake can draw). */
+async function logoImage() {
+  const s = await settings.all();
+  const id = (/\/logo\?v=(\d+)/.exec(s.company_logo_url || '') || [])[1];
+  let f = (await db.row("SELECT mime, data FROM files WHERE owner_type = 'company' AND doc_type = 'logo' ORDER BY id DESC LIMIT 1")) || (id ? await db.row('SELECT mime, data FROM files WHERE id = ?', [id]) : null);
+  if (!f) {
+    try { f = { mime: 'image/png', data: require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'brand', 'logo-wide.png')) }; } catch (e) { return null; }
+  }
+  if (!['image/png', 'image/jpeg'].includes(f.mime)) return null;
+  let w = 0;
+  let h = 0;
+  if (f.mime === 'image/png' && f.data.length > 24) { w = f.data.readUInt32BE(16); h = f.data.readUInt32BE(20); }
+  return { src: `data:${f.mime};base64,${f.data.toString('base64')}`, w, h };
+}
+
+/** Payslip PDF. p = payslip row joined with employee / run fields (same as the payslip page). */
+async function payslipPdf(p, U) {
+  const s = await settings.all();
+  const logo = await logoImage();
+  const NAVY = '#12295c';
+  const inr = (n) => U.inr(n);
+  const earn = [['Basic', p.basic], ['House Rent Allowance', p.hra], ['Conveyance', p.conveyance], ['Medical', p.medical], ['Special Allowance', p.special], ['Other Earnings', p.other_earnings]].filter((x) => Number(x[1]) > 0);
+  const ded = [['Provident Fund', p.pf_employee], ['ESI', p.esi_employee], ['Professional Tax', p.professional_tax], ['Income Tax (TDS)', p.tds], ['Other Deductions', p.other_deductions]].filter((x) => Number(x[1]) > 0);
+  const n = Math.max(earn.length, ded.length, 1);
+  const body = [[
+    { text: 'EARNINGS', style: 'th' }, { text: 'AMOUNT (₹)', style: 'th', alignment: 'right' }, { text: 'DEDUCTIONS', style: 'th' }, { text: 'AMOUNT (₹)', style: 'th', alignment: 'right' },
+  ]];
+  for (let i = 0; i < n; i++) {
+    body.push([earn[i] ? earn[i][0] : '', { text: earn[i] ? inr(earn[i][1]) : '', alignment: 'right' }, ded[i] ? ded[i][0] : '', { text: ded[i] ? inr(ded[i][1]) : '', alignment: 'right' }]);
+  }
+  body.push([
+    { text: 'Gross Earnings', bold: true }, { text: inr(p.gross), bold: true, alignment: 'right' }, { text: 'Total Deductions', bold: true }, { text: inr(p.total_deductions), bold: true, alignment: 'right' },
+  ]);
+  const info = [
+    ['Employee name', p.full_name, 'Employee ID', p.emp_code],
+    ['Designation', p.designation || '-', 'Department', p.dept || '-'],
+    ['Date of joining', U.fdate(p.date_of_joining) || '-', 'PAN', p.pan || '-'],
+    ['UAN', p.uan || '-', 'ESI No.', p.esi_no || '-'],
+    ['Bank', p.bank_name || '-', 'Account No.', p.bank_account ? 'XXXX' + String(p.bank_account).slice(-4) : '-'],
+    ['Days in month', String(p.days_in_month), 'Paid days / LOP', `${p.paid_days} / ${p.lop_days}`],
+  ].map((r) => [{ text: r[0], color: '#64748b' }, { text: r[1], bold: true }, { text: r[2], color: '#64748b' }, { text: r[3], bold: true }]);
+  let logoNode = { text: s.company_name || '', fontSize: 16, bold: true, color: NAVY };
+  if (logo) {
+    const maxH = 46;
+    const maxW = 190;
+    let w = logo.w && logo.h ? (logo.w / logo.h) * maxH : maxW;
+    let h = maxH;
+    if (w > maxW) { h = (h * maxW) / w; w = maxW; }
+    logoNode = { image: logo.src, width: w, height: h };
+  }
+  const lines = { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#dbe3ee', vLineColor: () => '#dbe3ee', paddingTop: () => 5, paddingBottom: () => 5, paddingLeft: () => 7, paddingRight: () => 7 };
+  const content = [
+    {
+      columns: [
+        { stack: [logoNode, { text: s.company_address || '', fontSize: 8.5, color: '#64748b', margin: [0, 4, 0, 0] }], width: '*' },
+        { stack: [{ text: 'PAYSLIP', fontSize: 18, bold: true, color: NAVY, alignment: 'right' }, { text: U.monthLabel(p.month), alignment: 'right', color: '#475569' },
+          p.run_status !== 'finalized' ? { text: 'DRAFT', color: '#b45309', bold: true, alignment: 'right' } : ''], width: 170 },
+      ],
+    },
+    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 499, y2: 0, lineWidth: 1.5, lineColor: NAVY }], margin: [0, 10, 0, 12] },
+    { table: { widths: ['20%', '30%', '20%', '30%'], body: info }, layout: lines, fontSize: 9 },
+    { text: '', margin: [0, 8] },
+    { table: { headerRows: 1, widths: ['32%', '18%', '32%', '18%'], body }, layout: { ...lines, fillColor: (i) => (i === 0 ? '#eef3fa' : null) }, fontSize: 9.5 },
+    {
+      table: { widths: ['*'], body: [[{ stack: [{ text: `Net Pay: ₹ ${inr(p.net_pay)}`, fontSize: 14, bold: true, color: NAVY }, { text: U.amountInWords(p.net_pay), fontSize: 9, color: '#475569', margin: [0, 2, 0, 0] }], fillColor: '#eaf3fd', margin: [6, 6, 6, 6] }]] },
+      layout: 'noBorders', margin: [0, 12, 0, 0],
+    },
+    p.remarks ? { text: `Remarks: ${p.remarks}`, fontSize: 9, margin: [0, 8, 0, 0] } : '',
+    { text: 'This is a computer-generated payslip and does not require a signature.', fontSize: 8.5, color: '#64748b', margin: [0, 18, 0, 0] },
+  ];
+  const doc = getPrinter().createPdfKitDocument({
+    info: { title: `Payslip ${p.month} - ${p.full_name}`, author: s.company_name || 'HR' },
+    pageSize: 'A4',
+    pageMargins: [48, 40, 48, 40],
+    content,
+    styles: { th: { bold: true, fontSize: 8.5, color: NAVY } },
+    defaultStyle: { font: 'Roboto', fontSize: 10, color: '#1f2937' },
+  });
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    doc.end();
+  });
+}
+
+module.exports = { letterPdf, pdfFileName, payslipPdf };

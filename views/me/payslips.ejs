@@ -3,7 +3,7 @@
   <% if (!slips.length) { %><div class="empty">No payslips published yet.</div><% } else { %>
   <table class="t"><tr><th>Month</th><th class="num">Paid days</th><th class="num">Gross</th><th class="num">Deductions</th><th class="num">Net pay</th><th></th></tr>
     <% slips.forEach(function (p) { %><tr><td><b><%= u.monthLabel(p.month) %></b></td><td class="num"><%= p.paid_days %></td><td class="num"><%= u.money(p.gross) %></td><td class="num"><%= u.money(p.total_deductions) %></td><td class="num"><b><%= u.money(p.net_pay) %></b></td>
-      <td class="right"><a href="/payslips/<%= p.id %>" class="btn btn-sm btn-light">View / download</a></td></tr><% }) %>
+      <td class="right nowrap"><a href="/payslips/<%= p.id %>" class="btn btn-sm btn-light">View</a> <a href="/payslips/<%= p.id %>.pdf?dl=1" class="btn btn-sm">⬇ PDF</a></td></tr><% }) %>
   </table><% } %>
 </div>
 <%- include('../partials/footer') %>

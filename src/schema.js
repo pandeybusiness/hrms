@@ -365,6 +365,16 @@ const DEFAULT_SETTINGS = {
   working_days_text: 'Monday to Saturday',
   working_hours_text: '10:00 AM to 7:00 PM',
   employment_type_text: 'Full-Time',
+  // attendance rules
+  shift_start: '10:00',
+  shift_end: '19:00',
+  grace_minutes: '15',
+  full_day_hours: '8',
+  half_day_hours: '4',
+  late_per_halfday: '3',
+  unmarked_absent: '1',
+  // leave approval: 'manager_hr' (reporting manager, then HR) or 'hr'
+  leave_approval: 'manager_hr',
 };
 
 /** Columns added after v1 (added only if missing, so it's safe on every start). */
@@ -386,6 +396,15 @@ const COLUMNS = [
   ['offers', 'candidate_address', 'VARCHAR(500) NULL'],
   ['offers', 'ojt_team_target', 'VARCHAR(255) NULL'],
   ['email_log', 'body', 'MEDIUMTEXT NULL'],
+  ['attendance', 'late_min', 'INT NULL'],
+  ['attendance', 'work_min', 'INT NULL'],
+  ['leave_types', 'accrual', "VARCHAR(10) NOT NULL DEFAULT 'yearly'"],
+  ['leave_types', 'carry_forward', 'DECIMAL(5,1) NOT NULL DEFAULT 0'],
+  ['leave_requests', 'manager_emp_id', 'INT NULL'],
+  ['leave_requests', 'manager_user_id', 'INT NULL'],
+  ['leave_requests', 'manager_note', 'VARCHAR(255) NULL'],
+  ['leave_requests', 'manager_at', 'DATETIME NULL'],
+  ['payslips', 'lop_note', 'VARCHAR(255) NULL'],
 ];
 
 async function addMissingColumns() {

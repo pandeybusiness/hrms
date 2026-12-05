@@ -17,7 +17,7 @@
     <div class="card">
       <div class="card-h"><h2>Leave balance (<%= new Date().getFullYear() %>)</h2><a href="/me/leaves" class="btn btn-sm">Apply leave</a></div>
       <table class="t"><tr><th>Type</th><th class="num">Quota</th><th class="num">Used</th><th class="num">Pending</th><th class="num">Balance</th></tr>
-        <% balances.forEach(function (b) { %><tr><td><%= b.name %></td><td class="num"><%= b.is_paid ? b.annual_quota : '-' %></td><td class="num"><%= b.used %></td><td class="num"><%= b.pending %></td><td class="num"><b><%= b.is_paid ? b.balance : '-' %></b></td></tr><% }) %>
+        <% balances.forEach(function (b) { %><tr><td><%= b.name %></td><td class="num"><%= b.is_paid ? b.total : '-' %></td><td class="num"><%= b.used %></td><td class="num"><%= b.pending %></td><td class="num"><b><%= b.is_paid ? b.balance : '-' %></b></td></tr><% }) %>
       </table>
     </div>
   </div>
