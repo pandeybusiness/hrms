@@ -33,7 +33,7 @@
       </tr><% } %>
       <tr><th style="text-align:left">Gross Earnings</th><th class="right"><%= u.inr(p.gross) %></th><th style="text-align:left">Total Deductions</th><th class="right"><%= u.inr(p.total_deductions) %></th></tr>
     </table>
-    <div style="margin-top:16px;padding:14px;background:#eef2ff;border-radius:8px">
+    <div style="margin-top:16px;padding:14px;background:#eaf3fd;border-radius:8px">
       <b style="font-size:16px">Net Pay: ₹ <%= u.inr(p.net_pay) %></b><br><span class="small"><%= u.amountInWords(p.net_pay) %></span>
     </div>
     <% if (p.remarks) { %><p class="small">Remarks: <%= p.remarks %></p><% } %>

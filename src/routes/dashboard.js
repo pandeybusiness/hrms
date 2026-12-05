@@ -29,7 +29,14 @@ router.get('/', ah(async (req, res) => {
       `SELECT c.*, j.title job_title FROM candidates c LEFT JOIN jobs j ON j.id = c.job_id ORDER BY c.created_at DESC LIMIT 8`
     );
     const onboarding = await db.q(`SELECT * FROM employees WHERE status = 'onboarding' ORDER BY date_of_joining LIMIT 8`);
-    return res.render('dashboard', { title: 'Dashboard', stats, funnel, upcoming, recent, onboarding });
+    const todo = [
+      { n: await db.val("SELECT COUNT(*) FROM candidates WHERE status = 'applied'"), t: 'New application(s)', d: 'Review and shortlist', href: '/pipeline?stage=applied', btn: 'Review', icon: 'users' },
+      { n: await db.val("SELECT COUNT(*) FROM offers WHERE status = 'draft'"), t: 'Offer letter(s) in draft', d: 'Check and send to candidates', href: '/offers?status=draft', btn: 'Send offers', icon: 'file' },
+      { n: await db.val("SELECT COUNT(*) FROM employees WHERE status = 'onboarding' AND onboarding_status = 'submitted'"), t: 'Onboarding form(s) submitted', d: 'Verify documents & activate', href: '/onboarding', btn: 'Verify', icon: 'check' },
+      { n: stats.leavesPending, t: 'Leave request(s)', d: 'Pending approval', href: '/leaves', btn: 'Approve', icon: 'leave' },
+      { n: stats.interviewsToday, t: 'Interview(s) today', d: 'Scheduled for today', href: '/interviews', btn: 'View', icon: 'calendar' },
+    ].map((x) => ({ ...x, n: Number(x.n) || 0 }));
+    return res.render('dashboard', { title: 'Dashboard', stats, funnel, upcoming, recent, onboarding, todo });
   }
 
   if (!user.employee_id) return res.render('error', { title: 'Welcome', message: 'Your account is not linked to an employee profile yet.' });

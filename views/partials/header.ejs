@@ -3,81 +3,117 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><%= title ? title + ' · ' : '' %><%= s.company_name %> HRMS</title>
-<link rel="stylesheet" href="/style.css?v=4">
+<title><%= title ? title + ' · ' : '' %><%= s.company_name %> HR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=5">
 <link rel="icon" href="/app-icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#4f46e5">
+<meta name="theme-color" content="#12295c">
 </head>
 <body>
 <%
+  // Line icons (stroke) – one set used across the portal
+  const P = {
+    home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+    pipeline: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v6h-4z',
+    users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+    briefcase: 'M3 7h18v13H3zM16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M3 13h18',
+    calendar: 'M3 5h18v16H3zM16 3v4M8 3v4M3 10h18',
+    mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+    onboard: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+    upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
+    globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20',
+    idcard: 'M3 5h18v14H3zM8 10a2 2 0 1 0 0 .01M6 15h4M14 9h4M14 13h4',
+    building: 'M4 21V3h11v18M15 9h5v12M8 7h3M8 11h3M8 15h3M2 21h20',
+    list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+    check: 'M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3',
+    leave: 'M3 5h18v16H3zM16 3v4M8 3v4M3 10h18M10 14l4 4M14 14l-4 4',
+    star: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z',
+    pin: 'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+    phone: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2',
+    rupee: 'M6 3h12M6 8h12M6 13l8.5 8M6 13h3a5 5 0 0 0 0-10',
+    settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+    shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+    clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
+    user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+    file: 'M14 2H6v20h12V8zM14 2v6h6M9 13h6M9 17h6',
+    logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+    menu: 'M3 6h18M3 12h18M3 18h18',
+    search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
+  };
+  const ic = function (n) { return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + (P[n] || P.file) + '"/></svg>'; };
   // Navigation grouped by module (like standard HRMS suites). Each group collapses; the one you are in stays open.
   const groups = [];
   const isActive = (href) => href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
   if (isStaff) {
-    groups.push({ items: [{ href: '/', label: 'Dashboard', icon: '▦' }] });
-    groups.push({ key: 'hiring', h: 'Hiring', icon: '🎯', items: [
-      { href: '/pipeline', label: 'Hiring Pipeline', icon: '▥' },
-      { href: '/candidates', label: 'Candidates', icon: '☺', badge: navCounts && navCounts.applied },
-      { href: '/jobs', label: 'Job Openings', icon: '◧' },
-      { href: '/interviews', label: 'Interviews', icon: '◷' },
-      { href: '/offers', label: 'Offer Letters', icon: '✉' },
-      { href: '/onboarding', label: 'Onboarding', icon: '➜', badge: navCounts && navCounts.onboarding },
-      { href: '/bulk', label: 'Bulk Add', icon: '⇪' },
-      { href: '/careers', label: 'Careers Page ↗', icon: '◎', target: '_blank' }] });
-    groups.push({ key: 'people', h: 'Employees', icon: '👥', items: [
-      { href: '/employees', label: 'All Employees', icon: '◉' },
-      { href: '/departments', label: 'Departments', icon: '▤' },
-      { href: '/designations', label: 'Designations', icon: '☰' }] });
+    groups.push({ items: [{ href: '/', label: 'Dashboard', icon: 'home' }] });
+    groups.push({ key: 'hiring', h: 'Hiring', items: [
+      { href: '/pipeline', label: 'Hiring Pipeline', icon: 'pipeline' },
+      { href: '/candidates', label: 'Candidates', icon: 'users', badge: navCounts && navCounts.applied },
+      { href: '/jobs', label: 'Job Openings', icon: 'briefcase' },
+      { href: '/interviews', label: 'Interviews', icon: 'calendar' },
+      { href: '/offers', label: 'Offer Letters', icon: 'file' },
+      { href: '/onboarding', label: 'Onboarding', icon: 'onboard', badge: navCounts && navCounts.onboarding },
+      { href: '/bulk', label: 'Bulk Add', icon: 'upload' },
+      { href: '/careers', label: 'Careers Page', icon: 'globe', target: '_blank' }] });
+    groups.push({ key: 'people', h: 'Employees', items: [
+      { href: '/employees', label: 'All Employees', icon: 'idcard' },
+      { href: '/departments', label: 'Departments', icon: 'building' },
+      { href: '/designations', label: 'Designations', icon: 'list' }] });
     const att = [
-      { href: '/attendance', label: 'Attendance', icon: '✓' },
-      { href: '/leaves', label: 'Leaves', icon: '☂', badge: navCounts && navCounts.leaves },
-      { href: '/holidays', label: 'Holidays', icon: '★' }];
-    if (user.role === 'admin') att.push({ href: '/locations', label: 'Office Locations', icon: '⌖' });
-    att.push({ href: '/install', label: 'Install Mobile App', icon: '📲', target: '_blank' });
-    groups.push({ key: 'attendance', h: 'Attendance & Leave', icon: '🕘', items: att });
-    groups.push({ key: 'payroll', h: 'Payroll', icon: '₹', items: [{ href: '/payroll', label: 'Payroll Runs', icon: '₹' }] });
-    const adm = [{ href: '/email-log', label: 'Email Log', icon: '✉' }];
-    if (user.role === 'admin') adm.unshift({ href: '/settings', label: 'Settings', icon: '⚙' }, { href: '/users', label: 'Users & Roles', icon: '⚿' });
-    groups.push({ key: 'admin', h: 'Settings & Admin', icon: '⚙', items: adm });
+      { href: '/attendance', label: 'Attendance', icon: 'check' },
+      { href: '/leaves', label: 'Leaves', icon: 'leave', badge: navCounts && navCounts.leaves },
+      { href: '/holidays', label: 'Holidays', icon: 'star' }];
+    if (user.role === 'admin') att.push({ href: '/locations', label: 'Office Locations', icon: 'pin' });
+    att.push({ href: '/install', label: 'Mobile App', icon: 'phone', target: '_blank' });
+    groups.push({ key: 'attendance', h: 'Attendance & Leave', items: att });
+    groups.push({ key: 'payroll', h: 'Payroll', items: [{ href: '/payroll', label: 'Payroll Runs', icon: 'rupee' }] });
+    const adm = [{ href: '/email-log', label: 'Email Log', icon: 'mail' }];
+    if (user.role === 'admin') adm.unshift({ href: '/settings', label: 'Settings', icon: 'settings' }, { href: '/users', label: 'Users & Roles', icon: 'shield' });
+    groups.push({ key: 'admin', h: 'Administration', items: adm });
   } else {
-    groups.push({ items: [{ href: '/', label: 'Dashboard', icon: '▦' }] });
+    groups.push({ items: [{ href: '/', label: 'Dashboard', icon: 'home' }] });
   }
   const mine = [];
   if (user.employee_id) {
-    mine.push({ href: '/app', label: 'Check-in App 📍', icon: '⏱' }, { href: '/me/attendance', label: 'My Attendance', icon: '✓' },
-      { href: '/me/leaves', label: 'My Leaves', icon: '☂' }, { href: '/me/payslips', label: 'My Payslips', icon: '₹' });
+    mine.push({ href: '/app', label: 'Check-in / out', icon: 'clock' }, { href: '/me/attendance', label: 'My Attendance', icon: 'check' },
+      { href: '/me/leaves', label: 'My Leaves', icon: 'leave' }, { href: '/me/payslips', label: 'My Payslips', icon: 'rupee' });
   }
-  mine.push({ href: '/profile', label: 'My Profile', icon: '☺' });
-  groups.push({ key: 'me', h: 'My Space', icon: '🙂', items: mine });
+  mine.push({ href: '/profile', label: 'My Profile', icon: 'user' });
+  groups.push({ key: 'me', h: 'My Space', items: mine });
   groups.forEach(function (g) { g.active = g.items.some(function (i) { return isActive(i.href); }); });
+  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 %>
 <div class="app">
   <aside class="sidebar" id="sidebar">
-    <div class="brand">
-      <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt=""><% } else { %><span class="logo"><%= (s.company_name || 'H')[0] %></span><% } %>
-      <div><strong><%= s.company_name %></strong><small>HRMS &amp; Payroll</small></div>
-    </div>
+    <a href="/" class="brand">
+      <img src="/brand/logo-light.png" alt="<%= s.company_name %>">
+      <span class="brand-tag">HR Portal</span>
+    </a>
     <nav>
       <% groups.forEach(function (g) {
-        const links = g.items.map(function (n) { return '<a href="' + n.href + '" class="' + (isActive(n.href) ? 'active' : '') + '"' + (n.target ? ' target="_blank" rel="noopener"' : '') + '><span class="ico">' + n.icon + '</span>' + u.esc(n.label) + (n.badge ? '<span class="nav-badge">' + n.badge + '</span>' : '') + '</a>'; }).join('');
+        const links = g.items.map(function (n) { return '<a href="' + n.href + '" class="' + (isActive(n.href) ? 'active' : '') + '"' + (n.target ? ' target="_blank" rel="noopener"' : '') + '>' + ic(n.icon) + '<span>' + u.esc(n.label) + '</span>' + (n.badge ? '<span class="nav-badge">' + n.badge + '</span>' : '') + '</a>'; }).join('');
         const badge = g.items.reduce(function (t, n) { return t + (Number(n.badge) || 0); }, 0);
         if (!g.h) { %><%- links %><% } else { %>
-        <details class="nav-g" data-key="<%= g.key %>" <%= g.active ? 'open data-active=1' : '' %>>
-          <summary><span class="ico"><%= g.icon %></span><%= g.h %><% if (badge && !g.active) { %><span class="nav-badge"><%= badge %></span><% } %></summary>
+        <details class="nav-g" data-key="<%= g.key %>" open <%= g.active ? 'data-active=1' : '' %>>
+          <summary><%= g.h %><% if (badge && !g.active) { %><span class="nav-badge"><%= badge %></span><% } %></summary>
           <%- links %>
         </details>
       <% } }) %>
     </nav>
+    <div class="side-foot">Learn · Grow · Succeed</div>
   </aside>
+  <div class="side-shade" onclick="document.getElementById('sidebar').classList.remove('open')"></div>
   <div class="main">
     <header class="topbar">
-      <button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
-      <h1><%= title %></h1>
+      <button class="menu-btn" aria-label="Menu" onclick="document.getElementById('sidebar').classList.toggle('open')"><%- ic('menu') %></button>
+      <div class="tb-title"><h1><%= title %></h1><small><%= today %></small></div>
+      <% if (isStaff) { %><form action="/employees" method="get" class="tb-search"><%- ic('search') %><input type="search" name="q" placeholder="Search employee…" autocomplete="off"><input type="hidden" name="status" value="all"></form><% } %>
       <div class="user-menu">
-        <span class="avatar"><%= (user.name || '?')[0].toUpperCase() %></span>
-        <div class="who"><strong><%= user.name %></strong><small><%= user.role.toUpperCase() %></small></div>
-        <a href="/logout" class="btn btn-sm btn-light">Logout</a>
+        <span class="avatar"><%= (user.name || '?').split(' ').map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() %></span>
+        <div class="who"><strong><%= user.name %></strong><small><%= user.role === 'admin' ? 'Administrator' : user.role === 'hr' ? 'HR' : 'Employee' %></small></div>
+        <a href="/logout" class="icon-btn" title="Logout"><%- ic('logout') %></a>
       </div>
     </header>
     <main class="content">

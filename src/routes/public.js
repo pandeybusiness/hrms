@@ -19,21 +19,20 @@ router.get('/logo', ah(async (req, res) => {
 const ICON_SIZES = [180, 192, 512];
 router.get('/install', ah(async (req, res) => {
   const link = `${require('../services').baseUrl(req)}/install`;
-  const qr = await require('qrcode').toDataURL(link, { width: 380, margin: 1, color: { dark: '#1e1b4b' } });
+  const qr = await require('qrcode').toDataURL(link, { width: 380, margin: 1, color: { dark: '#12295c' } });
   res.render('public/install', { link, qr });
 }));
 
 router.get('/favicon.ico', (req, res) => {
   res.set('Cache-Control', 'public, max-age=604800');
-  res.type('image/png').send(require('../icon').appIconPng(192));
+  res.sendFile(require('path').join(__dirname, '../../public/brand/icon-192.png'));
 });
 
 router.get('/app-icon-:size.png', (req, res) => {
   const size = parseInt(req.params.size, 10);
   if (!ICON_SIZES.includes(size)) return res.status(404).end();
-  res.set('Content-Type', 'image/png');
   res.set('Cache-Control', 'public, max-age=604800');
-  res.send(require('../icon').appIconPng(size));
+  res.sendFile(require('path').join(__dirname, `../../public/brand/icon-${size}.png`));
 });
 
 router.get('/manifest.webmanifest', (req, res) => {
@@ -47,8 +46,8 @@ router.get('/manifest.webmanifest', (req, res) => {
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#f4f5fb',
-    theme_color: '#4f46e5',
+    background_color: '#ffffff',
+    theme_color: '#12295c',
     icons: [
       { src: '/app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
       { src: '/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },

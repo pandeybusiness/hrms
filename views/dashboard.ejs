@@ -1,55 +1,117 @@
 <%- include('partials/header') %>
-<div class="grid g4 mb">
-  <a class="stat" href="/jobs"><div class="n"><%= stats.openJobs %></div><div class="l">Open positions</div></a>
-  <a class="stat" href="/candidates"><div class="n"><%= stats.pipeline %></div><div class="l">Candidates in pipeline</div></a>
-  <a class="stat" href="/interviews"><div class="n"><%= stats.interviewsToday %></div><div class="l">Interviews today</div></a>
-  <a class="stat" href="/offers?status=sent"><div class="n"><%= stats.offersPending %></div><div class="l">Offers awaiting response</div></a>
-  <a class="stat" href="/onboarding"><div class="n"><%= stats.onboarding %></div><div class="l">Joiners in onboarding</div></a>
-  <a class="stat" href="/employees"><div class="n"><%= stats.employees %></div><div class="l">Active employees</div></a>
-  <a class="stat" href="/attendance"><div class="n"><%= stats.presentToday %></div><div class="l">Present today</div></a>
-  <a class="stat" href="/leaves"><div class="n"><%= stats.leavesPending %></div><div class="l">Leave requests pending</div></a>
-</div>
-
-<div class="card">
-  <div class="card-h"><h2>Hiring pipeline</h2><div><a href="/jobs/new" class="btn btn-sm">+ New job</a> <a href="/candidates/new" class="btn btn-sm btn-light">+ Add candidate</a></div></div>
-  <div class="funnel">
-    <% funnel.forEach(function (f) { %><a href="/candidates?status=<%= f.key %>"><b><%= f.count %></b><span><%= f.label %></span></a><% }) %>
+<%
+  const hr = new Date().getHours();
+  const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  const pending = todo.filter(function (t) { return t.n > 0; });
+  const TI = {
+    users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+    file: 'M14 2H6v20h12V8zM14 2v6h6M9 13h6M9 17h6',
+    check: 'M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3',
+    leave: 'M3 5h18v16H3zM16 3v4M8 3v4M3 10h18M10 14l4 4M14 14l-4 4',
+    calendar: 'M3 5h18v16H3zM16 3v4M8 3v4M3 10h18',
+  };
+  const svg = function (n) { return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + TI[n] + '"/></svg>'; };
+  funnel = funnel.filter(function (f) { return ['rejected', 'offer_declined', 'on_hold'].indexOf(f.key) < 0; });
+  const funnelMax = Math.max.apply(null, funnel.map(function (f) { return f.count; }).concat([1]));
+%>
+<div class="welcome">
+  <div>
+    <h2><%= greet %>, <%= String(user.name || '').split(' ')[0] %>!</h2>
+    <p class="muted mt0">Here's what is happening at <%= s.company_name %> today.</p>
+  </div>
+  <div class="form-actions" style="margin:0">
+    <a href="/candidates/new" class="btn btn-light">+ Add candidate</a>
+    <a href="/jobs/new" class="btn">+ New job opening</a>
   </div>
 </div>
 
-<div class="grid g2">
-  <div class="card">
-    <div class="card-h"><h2>Upcoming interviews</h2><a href="/interviews">View all</a></div>
-    <% if (!upcoming.length) { %><p class="muted">No interviews scheduled.</p><% } else { %>
-    <table class="t"><tr><th>When</th><th>Candidate</th><th>Round</th></tr>
-      <% upcoming.forEach(function (i) { %><tr>
-        <td class="nowrap"><%= u.fdatetime(i.scheduled_at) %></td>
-        <td><a href="/candidates/<%= i.candidate_id %>"><%= i.cand_name %></a><div class="small muted"><%= i.job_title || '' %></div></td>
-        <td><%= i.round_name %><div class="small muted"><%= i.mode %></div></td>
-      </tr><% }) %>
-    </table><% } %>
-  </div>
-  <div class="card">
-    <div class="card-h"><h2>Recent applications</h2><a href="/candidates">View all</a></div>
-    <% if (!recent.length) { %><p class="muted">No candidates yet. Share your <a href="/careers" target="_blank">careers page</a>.</p><% } else { %>
-    <table class="t"><tr><th>Candidate</th><th>Position</th><th>Status</th></tr>
-      <% recent.forEach(function (c) { %><tr>
-        <td><a href="/candidates/<%= c.id %>"><%= c.name %></a><div class="small muted"><%= u.fdate(c.created_at) %></div></td>
-        <td><%= c.job_title || '-' %></td><td><%- u.badge(c.status) %></td>
-      </tr><% }) %>
-    </table><% } %>
-  </div>
-</div>
+<div class="dash">
+  <div class="dash-main">
+    <div class="kpis">
+      <a class="kpi" href="/employees"><span class="kpi-l">Active employees</span><b><%= stats.employees %></b><span class="kpi-s"><%= stats.presentToday %> present today</span></a>
+      <a class="kpi" href="/pipeline"><span class="kpi-l">Candidates in process</span><b><%= stats.pipeline %></b><span class="kpi-s"><%= stats.openJobs %> open position<%= stats.openJobs == 1 ? '' : 's' %></span></a>
+      <a class="kpi" href="/offers?status=sent"><span class="kpi-l">Offers awaiting reply</span><b><%= stats.offersPending %></b><span class="kpi-s">Sent to candidates</span></a>
+      <a class="kpi" href="/onboarding"><span class="kpi-l">New joiners</span><b><%= stats.onboarding %></b><span class="kpi-s">In onboarding</span></a>
+    </div>
 
-<% if (onboarding.length) { %>
-<div class="card">
-  <div class="card-h"><h2>Onboarding in progress</h2><a href="/onboarding">Open onboarding</a></div>
-  <table class="t"><tr><th>Emp ID</th><th>Name</th><th>Designation</th><th>Joining</th><th>Form</th></tr>
-    <% onboarding.forEach(function (e) { %><tr>
-      <td><%= e.emp_code %></td><td><a href="/employees/<%= e.id %>?tab=onboarding"><%= e.full_name %></a></td>
-      <td><%= e.designation || '-' %></td><td><%= u.fdate(e.date_of_joining) %></td><td><%- u.badge(e.onboarding_status) %></td>
-    </tr><% }) %>
-  </table>
+    <div class="card">
+      <div class="card-h"><h2>Hiring funnel</h2><a href="/pipeline">Open pipeline →</a></div>
+      <div class="hfunnel">
+        <% funnel.forEach(function (f) { %>
+        <a href="/candidates?status=<%= f.key %>" class="hf-row">
+          <span class="hf-l"><%= f.label %></span>
+          <span class="hf-bar"><span style="width:<%= Math.max(f.count ? 4 : 0, Math.round(f.count / funnelMax * 100)) %>%"></span></span>
+          <b><%= f.count %></b>
+        </a>
+        <% }) %>
+      </div>
+    </div>
+
+    <div class="grid g2">
+      <div class="card">
+        <div class="card-h"><h2>Upcoming interviews</h2><a href="/interviews">View all</a></div>
+        <% if (!upcoming.length) { %><div class="empty-s">No interviews scheduled.</div><% } else { %>
+        <div class="mini-list">
+          <% upcoming.forEach(function (i) { %>
+          <a href="/candidates/<%= i.candidate_id %>" class="mini">
+            <span class="mini-date"><b><%= new Date(String(i.scheduled_at).replace(' ', 'T')).getDate() %></b><%= new Date(String(i.scheduled_at).replace(' ', 'T')).toLocaleString('en-IN', { month: 'short' }) %></span>
+            <span class="mini-t"><b><%= i.cand_name %></b><small><%= i.round_name %> · <%= u.fdatetime(i.scheduled_at).replace(/^.*?,?\s(?=\d{1,2}:)/, '') %> · <%= i.mode %></small></span>
+          </a>
+          <% }) %>
+        </div><% } %>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Recent candidates</h2><a href="/candidates">View all</a></div>
+        <% if (!recent.length) { %><div class="empty-s">No candidates yet. Share your <a href="/careers" target="_blank">careers page</a>.</div><% } else { %>
+        <div class="mini-list">
+          <% recent.forEach(function (c) { %>
+          <a href="/candidates/<%= c.id %>" class="mini">
+            <span class="mini-av"><%= String(c.name || '?').split(' ').map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() %></span>
+            <span class="mini-t"><b><%= c.name %></b><small><%= c.job_title || 'General application' %> · <%= u.fdate(c.created_at) %></small></span>
+            <%- u.badge(c.status) %>
+          </a>
+          <% }) %>
+        </div><% } %>
+      </div>
+    </div>
+
+    <% if (onboarding.length) { %>
+    <div class="card">
+      <div class="card-h"><h2>Onboarding in progress</h2><a href="/onboarding">Open onboarding</a></div>
+      <table class="t"><tr><th>Emp ID</th><th>Name</th><th>Designation</th><th>Joining</th><th>Form</th></tr>
+        <% onboarding.forEach(function (e) { %><tr>
+          <td><%= e.emp_code %></td><td><a href="/employees/<%= e.id %>?tab=onboarding"><b><%= e.full_name %></b></a></td>
+          <td><%= e.designation || '-' %></td><td><%= u.fdate(e.date_of_joining) %></td><td><%- u.badge(e.onboarding_status) %></td>
+        </tr><% }) %>
+      </table>
+    </div>
+    <% } %>
+  </div>
+
+  <aside class="dash-side">
+    <div class="card todo">
+      <h2>To-do tasks</h2>
+      <% if (!pending.length) { %><div class="empty-s">🎉 You're all caught up.</div><% } %>
+      <% pending.forEach(function (t) { %>
+      <div class="todo-i">
+        <span class="todo-ic"><%- svg(t.icon) %></span>
+        <div class="todo-t">
+          <div><b><%= t.n %></b> <%= t.t %></div>
+          <small><%= t.d %></small>
+          <a href="<%= t.href %>" class="btn btn-sm btn-soft"><%= t.btn %></a>
+        </div>
+      </div>
+      <% }) %>
+    </div>
+    <div class="card quick">
+      <h2>Quick links</h2>
+      <a href="/bulk">Bulk add candidates</a>
+      <a href="/offers">Offer letters</a>
+      <a href="/attendance">Today's attendance</a>
+      <a href="/payroll">Payroll</a>
+      <a href="/careers" target="_blank">Careers page ↗</a>
+      <a href="/install" target="_blank">Mobile app ↗</a>
+    </div>
+  </aside>
 </div>
-<% } %>
 <%- include('partials/footer') %>

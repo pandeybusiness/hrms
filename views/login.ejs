@@ -1,23 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · <%= s.company_name %> HRMS</title><link rel="stylesheet" href="/style.css?v=1">
-<meta name="theme-color" content="#4f46e5"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-icon-180.png">
+<title>Sign in · <%= s.company_name %> HR Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=5"><link rel="icon" href="/app-icon-192.png">
+<meta name="theme-color" content="#12295c"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"></head>
 <body>
 <div class="auth">
-  <div class="card">
-    <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt="" style="max-height:44px"><% } else { %><span class="logo"><%= (s.company_name || 'H')[0] %></span><% } %>
-    <h1><%= s.company_name %> HRMS</h1>
-    <p class="muted mt0">Sign in to continue</p>
-    <% flash.forEach(function (f) { %><div class="alert alert-<%= f.type %>"><%= f.msg %></div><% }) %>
-    <form method="post" action="/login">
-      <%- csrfField %>
-      <div class="f"><label>Email</label><input type="email" name="email" required autofocus autocomplete="username"></div>
-      <div class="f"><label>Password</label><input type="password" name="password" required autocomplete="current-password"></div>
-      <label class="check mb"><input type="checkbox" name="remember" value="1" checked> Keep me signed in (30 days)</label>
-      <button class="btn" style="width:100%;justify-content:center">Sign in</button>
-    </form>
-    <p class="small muted mt">Forgot password? Contact HR to reset it.<br><a href="/careers">View open positions →</a></p>
-  </div>
+  <section class="auth-art">
+    <img src="/brand/logo-light.png" alt="<%= s.company_name %>" style="max-width:240px">
+    <div>
+      <h2>Your people, <span>one place.</span></h2>
+      <p>Hiring, onboarding, attendance, leave and payroll for the <%= s.company_name %> team &ndash; on the web and on your phone.</p>
+    </div>
+    <div class="tagline">Learn <b>&bull;</b> Grow <b>&bull;</b> Succeed</div>
+  </section>
+  <section class="auth-form">
+    <div class="box">
+      <img src="/brand/logo-wide.png" alt="<%= s.company_name %>" class="logo-wide">
+      <h1>Welcome back</h1>
+      <p class="muted mt0 mb">Sign in to the <%= s.company_name %> HR Portal</p>
+      <% flash.forEach(function (f) { %><div class="alert alert-<%= f.type %>"><%= f.msg %></div><% }) %>
+      <form method="post" action="/login">
+        <%- csrfField %>
+        <div class="f"><label>Work email</label><input type="email" name="email" required autofocus autocomplete="username" placeholder="you@indieducation.com"></div>
+        <div class="f"><label>Password</label><input type="password" name="password" required autocomplete="current-password" placeholder="••••••••"></div>
+        <label class="check mb" style="font-weight:500"><input type="checkbox" name="remember" value="1" checked> Keep me signed in for 30 days</label>
+        <button class="btn">Sign in</button>
+      </form>
+      <p class="small muted mt">Forgot your password? Contact HR to reset it.</p>
+      <p class="small mt0"><a href="/careers">View open positions →</a> &nbsp;·&nbsp; <a href="/install">Get the mobile app</a></p>
+    </div>
+  </section>
 </div>
 </body></html>

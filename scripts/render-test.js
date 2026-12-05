@@ -23,7 +23,7 @@ Object.keys(mailer.TEMPLATES).forEach((k) => { templates[k] = { ...mailer.TEMPLA
 const cases = [
   ['login.ejs', {}], ['setup.ejs', {}], ['error.ejs', { message: 'm' }], ['error.ejs', { message: 'm', user: null }],
   ['profile.ejs', { emp }], ['profile.ejs', { emp: null }],
-  ['dashboard.ejs', { stats: { openJobs: 1, pipeline: 2, interviewsToday: 0, offersPending: 1, onboarding: 1, employees: 4, leavesPending: 0, presentToday: 3 }, funnel: [{ key: 'applied', label: 'Applied', count: 2 }], upcoming: [{ candidate_id: 1, cand_name: 'R', scheduled_at: '2026-12-05 11:00:00', round_name: 'HR', mode: 'Phone' }], recent: [cand], onboarding: [emp] }],
+  ['dashboard.ejs', { stats: { openJobs: 1, pipeline: 2, interviewsToday: 0, offersPending: 1, onboarding: 1, employees: 4, leavesPending: 0, presentToday: 3 }, funnel: [{ key: 'applied', label: 'Applied', count: 2 }], upcoming: [{ candidate_id: 1, cand_name: 'R', scheduled_at: '2026-12-05 11:00:00', round_name: 'HR', mode: 'Phone' }], recent: [cand], onboarding: [emp], todo: [{ n: 3, t: 'New application(s)', d: 'Review', href: '/pipeline', btn: 'Review', icon: 'users' }, { n: 0, t: 'x', d: 'y', href: '/', btn: 'b', icon: 'file' }] }],
   ['dashboard_emp.ejs', { emp, today: { status: 'present', check_in: '09:30:00', check_out: null }, balances: types, slips: [slip], holidays: [{ hdate: '2026-12-25', name: 'Xmas' }] }],
   ['jobs/list.ejs', { jobs: [{ id: 1, title: 'Dev', status: 'open', total: 2, new_count: 1, hired: 0, openings: 1, created_at: '2026-12-01' }], status: null }],
   ['jobs/form.ejs', { job: { status: 'open' }, departments: [{ id: 1, name: 'Eng' }] }],

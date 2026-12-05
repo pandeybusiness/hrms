@@ -1,4 +1,4 @@
-:root{--pri:#4f46e5;--green:#059669;--amber:#d97706;--red:#dc2626;--txt:#111827;--mut:#6b7280;--bd:#e5e7eb}
+:root{--pri:#0b74de;--green:#059669;--amber:#d97706;--red:#dc2626;--txt:#111827;--mut:#6b7280;--bd:#e5e7eb}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
 body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f4f5fb;color:var(--txt);min-height:100vh;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
@@ -35,8 +35,8 @@ body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f4
 .pill{font-size:11.5px;padding:2px 8px;border-radius:12px;background:#f3f4f6;font-weight:600;text-transform:capitalize}
 .pill.present{background:#d1fae5;color:#065f46}.pill.absent,.pill.lwp{background:#fee2e2;color:#991b1b}.pill.leave,.pill.half_day{background:#fef3c7;color:#92400e}.pill.wfh{background:#dbeafe;color:#1e40af}
 .mini{border:0;background:var(--pri);color:#fff;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600}
-.mini.ghost{background:#eef2ff;color:var(--pri)}
-.install{display:flex;align-items:center;gap:8px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:13px}
+.mini.ghost{background:#eaf3fd;color:var(--pri)}
+.install{display:flex;align-items:center;gap:8px;background:#eaf3fd;border:1px solid #bcd8f6;border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:13px}
 .install span{flex:1}.install .x{border:0;background:none;font-size:16px;color:var(--mut)}
 .tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom);z-index:10}
 .tabbar a{flex:1;text-align:center;padding:8px 0 9px;color:var(--mut);text-decoration:none;font-size:11.5px}

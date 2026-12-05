@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= title ? title + ' · ' : '' %><%= s.company_name %></title>
-<link rel="stylesheet" href="/style.css?v=4">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="/app-icon-192.png">
+<link rel="stylesheet" href="/style.css?v=5">
 </head>
 <body class="public">
 <header class="pub-head no-print">
   <a href="/careers" class="brand-pub">
-    <% if (s.company_logo_url) { %><img src="<%= s.company_logo_url %>" alt=""><% } else { %><span class="logo"><%= (s.company_name || 'H')[0] %></span><% } %>
-    <strong><%= s.company_name %></strong>
+    <img src="/brand/logo-wide.png" alt="<%= s.company_name %>">
   </a>
   <a href="/careers" class="muted">Careers</a>
 </header>
