@@ -3,69 +3,238 @@
   const v = function (k) { return old[k] !== undefined ? old[k] : (emp[k] || ''); };
   const have = {};
   docs.forEach(function (d) { have[d.doc_type] = d.original_name; });
+  const STEPS = [
+    ['personal', 'Personal info', 'About you'],
+    ['address', 'Address & contact', 'Where we can reach you'],
+    ['bank', 'Bank & ID details', 'For salary and statutory compliance'],
+    ['education', 'Education & experience', 'Your background'],
+    ['documents', 'Documents', 'Upload clear scans or photos'],
+    ['review', 'Review & submit', 'Check everything once'],
+  ];
+  const sel = function (name, opts, req) { return '<select name="' + name + '"' + (req ? ' required' : '') + '>' + opts.map(function (o) { return '<option value="' + o + '"' + (v(name) === o ? ' selected' : '') + '>' + (o || 'Select') + '</option>'; }).join('') + '</select>'; };
 %>
-<div class="card">
-  <h1 style="margin:0">Onboarding Form</h1>
-  <p class="muted mt0">Welcome <b><%= emp.full_name %></b>! Your Employee ID is <b><%= emp.emp_code %></b><%= emp.designation ? ' · ' + emp.designation : '' %><%= emp.date_of_joining ? ' · Joining ' + u.fdate(emp.date_of_joining) : '' %>.<br>
-  Please fill in your details and upload clear scans of your documents. Fields marked <span class="req">*</span> are required.</p>
-</div>
-<form method="post" enctype="multipart/form-data">
-  <%- csrfField %>
-  <fieldset class="card"><legend>Personal details</legend>
-    <div class="grid g3">
-      <div class="f"><label>Full name (as per PAN) <span class="req">*</span></label><input type="text" name="full_name" value="<%= v('full_name') %>" required></div>
-      <div class="f"><label>Mobile <span class="req">*</span></label><input type="tel" name="phone" value="<%= v('phone') %>" required></div>
-      <div class="f"><label>Date of birth <span class="req">*</span></label><input type="date" name="dob" value="<%= v('dob') %>" required></div>
-      <div class="f"><label>Gender</label><select name="gender"><% ['', 'Male', 'Female', 'Other'].forEach(function (g) { %><option <%= v('gender') === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
-      <div class="f"><label>Marital status</label><select name="marital_status"><% ['', 'Single', 'Married', 'Other'].forEach(function (g) { %><option <%= v('marital_status') === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
-      <div class="f"><label>Blood group</label><select name="blood_group"><% ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].forEach(function (g) { %><option <%= v('blood_group') === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
-      <div class="f"><label>Father's / spouse name</label><input type="text" name="father_name" value="<%= v('father_name') %>"></div>
-      <div class="f"><label>Nationality</label><input type="text" name="nationality" value="<%= v('nationality') || 'Indian' %>"></div>
-    </div>
-    <div class="grid g2">
-      <div class="f"><label>Current address <span class="req">*</span></label><textarea name="current_address" rows="3" required><%= v('current_address') %></textarea></div>
-      <div class="f"><label>Permanent address <label class="check" style="display:inline-flex;font-weight:400;margin-left:8px"><input type="checkbox" id="same_addr"> same as current</label></label><textarea name="permanent_address" rows="3"><%= v('permanent_address') %></textarea></div>
-    </div>
-  </fieldset>
-  <fieldset class="card"><legend>Emergency contact</legend>
-    <div class="grid g3">
-      <div class="f"><label>Name <span class="req">*</span></label><input type="text" name="emergency_name" value="<%= v('emergency_name') %>" required></div>
-      <div class="f"><label>Relation</label><input type="text" name="emergency_relation" value="<%= v('emergency_relation') %>"></div>
-      <div class="f"><label>Phone <span class="req">*</span></label><input type="tel" name="emergency_phone" value="<%= v('emergency_phone') %>" required></div>
-    </div>
-  </fieldset>
-  <fieldset class="card"><legend>Statutory &amp; bank details</legend>
-    <div class="grid g3">
-      <div class="f"><label>PAN <span class="req">*</span></label><input type="text" name="pan" value="<%= v('pan') %>" required maxlength="10" placeholder="ABCDE1234F" style="text-transform:uppercase"></div>
-      <div class="f"><label>Aadhaar number <span class="req">*</span></label><input type="text" name="aadhaar" value="<%= v('aadhaar') %>" required maxlength="14" inputmode="numeric"></div>
-      <div class="f"><label>UAN (if any)</label><input type="text" name="uan" value="<%= v('uan') %>"></div>
-      <div class="f"><label>ESI number (if any)</label><input type="text" name="esi_no" value="<%= v('esi_no') %>"></div>
-      <div class="f"><label>Bank name <span class="req">*</span></label><input type="text" name="bank_name" value="<%= v('bank_name') %>" required></div>
-      <div class="f"><label>Account holder name</label><input type="text" name="account_holder" value="<%= v('account_holder') %>"></div>
-      <div class="f"><label>Account number <span class="req">*</span></label><input type="text" name="bank_account" value="<%= v('bank_account') %>" required inputmode="numeric"></div>
-      <div class="f"><label>Confirm account number <span class="req">*</span></label><input type="text" name="bank_account_confirm" value="<%= v('bank_account') %>" required inputmode="numeric"></div>
-      <div class="f"><label>IFSC <span class="req">*</span></label><input type="text" name="bank_ifsc" value="<%= v('bank_ifsc') %>" required maxlength="11" placeholder="HDFC0001234" style="text-transform:uppercase"></div>
-    </div>
-  </fieldset>
-  <fieldset class="card"><legend>Education &amp; experience</legend>
-    <div class="grid g2">
-      <div class="f"><label>Qualifications</label><textarea name="qualification" rows="3" placeholder="Degree, institute, year, %"><%= v('qualification') %></textarea></div>
-      <div class="f"><label>Previous employment</label><textarea name="prev_employment" rows="3" placeholder="Company, designation, from–to"><%= v('prev_employment') %></textarea></div>
-    </div>
-  </fieldset>
-  <fieldset class="card"><legend>Documents (PDF / JPG / PNG, max 5 MB each)</legend>
-    <div class="grid g2">
-      <% DOCS.forEach(function (d) { %>
-        <div class="f"><label><%= d[1] %> <% if (d[2]) { %><span class="req">*</span><% } %></label>
-          <input type="file" name="<%= d[0] %>" accept=".pdf,.jpg,.jpeg,.png" <%= d[2] && !have[d[1]] ? 'required' : '' %>>
-          <% if (have[d[1]]) { %><div class="hint">✔ Uploaded: <%= have[d[1]] %> (choose a file to replace)</div><% } %>
-        </div>
-      <% }) %>
-    </div>
-  </fieldset>
-  <div class="card">
-    <label class="check"><input type="checkbox" name="declaration" value="1" required> I declare that the information and documents provided are true and correct to the best of my knowledge.</label>
-    <button class="btn btn-green mt">Submit onboarding form</button>
+<div class="ob-hero">
+  <div>
+    <div class="ob-kicker">Welcome to <%= s.company_name %></div>
+    <h1>Hi <%= String(emp.full_name || '').split(' ')[0] %>, let's get you onboarded</h1>
+    <p>It takes about 10 minutes. Keep your PAN, Aadhaar, bank details and document scans handy.</p>
   </div>
-</form>
+  <div class="ob-id">
+    <div><span>Employee ID</span><b><%= emp.emp_code %></b></div>
+    <% if (emp.designation) { %><div><span>Designation</span><b><%= emp.designation %></b></div><% } %>
+    <% if (emp.date_of_joining) { %><div><span>Joining date</span><b><%= u.fdate(emp.date_of_joining) %></b></div><% } %>
+  </div>
+</div>
+
+<div class="ob-wrap">
+  <aside class="ob-steps" id="obSteps">
+    <div class="ob-progress"><div id="obBar"></div></div>
+    <% STEPS.forEach(function (st, i) { %>
+    <button type="button" class="ob-step" data-go="<%= i %>"><span class="ob-num"><%= i + 1 %></span><span><b><%= st[1] %></b><small><%= st[2] %></small></span></button>
+    <% }) %>
+  </aside>
+
+  <form method="post" enctype="multipart/form-data" class="ob-form" id="obForm" novalidate>
+    <%- csrfField %>
+
+    <section class="ob-pane" data-step="0">
+      <h2>Personal information</h2>
+      <p class="ob-sub">Enter your name exactly as it appears on your PAN card.</p>
+      <div class="grid g2">
+        <div class="f"><label>Full name (as per PAN) <span class="req">*</span></label><input type="text" name="full_name" value="<%= v('full_name') %>" required data-label="Full name"></div>
+        <div class="f"><label>Mobile number <span class="req">*</span></label><input type="tel" name="phone" value="<%= v('phone') %>" required pattern="[0-9+ \-]{10,15}" placeholder="10-digit mobile" data-label="Mobile"></div>
+        <div class="f"><label>Date of birth <span class="req">*</span></label><input type="date" name="dob" value="<%= v('dob') %>" required data-label="Date of birth"></div>
+        <div class="f"><label>Gender</label><%- sel('gender', ['', 'Male', 'Female', 'Other']) %></div>
+        <div class="f"><label>Marital status</label><%- sel('marital_status', ['', 'Single', 'Married', 'Other']) %></div>
+        <div class="f"><label>Blood group</label><%- sel('blood_group', ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']) %></div>
+        <div class="f"><label>Father's / spouse name</label><input type="text" name="father_name" value="<%= v('father_name') %>" data-label="Father's / spouse name"></div>
+        <div class="f"><label>Nationality</label><input type="text" name="nationality" value="<%= v('nationality') || 'Indian' %>" data-label="Nationality"></div>
+      </div>
+    </section>
+
+    <section class="ob-pane" data-step="1">
+      <h2>Address &amp; emergency contact</h2>
+      <p class="ob-sub">Your current residential address and someone we can call in an emergency.</p>
+      <div class="f"><label>Current address <span class="req">*</span></label><textarea name="current_address" rows="3" required data-label="Current address" placeholder="House no., street, area, city, state, PIN"><%= v('current_address') %></textarea></div>
+      <div class="f"><label>Permanent address</label>
+        <label class="check ob-inline"><input type="checkbox" id="same_addr"> Same as current address</label>
+        <textarea name="permanent_address" rows="3" data-label="Permanent address"><%= v('permanent_address') %></textarea></div>
+      <h3 class="ob-h3">Emergency contact</h3>
+      <div class="grid g3">
+        <div class="f"><label>Name <span class="req">*</span></label><input type="text" name="emergency_name" value="<%= v('emergency_name') %>" required data-label="Emergency contact name"></div>
+        <div class="f"><label>Relation</label><input type="text" name="emergency_relation" value="<%= v('emergency_relation') %>" placeholder="Father, Spouse…" data-label="Relation"></div>
+        <div class="f"><label>Phone <span class="req">*</span></label><input type="tel" name="emergency_phone" value="<%= v('emergency_phone') %>" required pattern="[0-9+ \-]{10,15}" data-label="Emergency phone"></div>
+      </div>
+    </section>
+
+    <section class="ob-pane" data-step="2">
+      <h2>Bank &amp; ID details</h2>
+      <p class="ob-sub">Your salary will be credited to this account. Details are visible only to HR.</p>
+      <h3 class="ob-h3">Identity</h3>
+      <div class="grid g2">
+        <div class="f"><label>PAN <span class="req">*</span></label><input type="text" name="pan" value="<%= v('pan') %>" required maxlength="10" pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" placeholder="ABCDE1234F" class="upper" data-label="PAN" data-msg="PAN must look like ABCDE1234F"></div>
+        <div class="f"><label>Aadhaar number <span class="req">*</span></label><input type="text" name="aadhaar" value="<%= v('aadhaar') %>" required maxlength="14" inputmode="numeric" pattern="[0-9 ]{12,14}" placeholder="1234 5678 9012" data-label="Aadhaar" data-msg="Aadhaar must be 12 digits"></div>
+        <div class="f"><label>UAN <span class="muted small">(if you had PF earlier)</span></label><input type="text" name="uan" value="<%= v('uan') %>" data-label="UAN"></div>
+        <div class="f"><label>ESI number <span class="muted small">(if any)</span></label><input type="text" name="esi_no" value="<%= v('esi_no') %>" data-label="ESI number"></div>
+      </div>
+      <h3 class="ob-h3">Bank account</h3>
+      <div class="grid g2">
+        <div class="f"><label>IFSC code <span class="req">*</span></label><input type="text" name="bank_ifsc" id="ifsc" value="<%= v('bank_ifsc') %>" required maxlength="11" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" placeholder="HDFC0001234" class="upper" data-label="IFSC" data-msg="IFSC must look like HDFC0001234"><div class="hint" id="ifscInfo"></div></div>
+        <div class="f"><label>Bank name <span class="req">*</span></label><input type="text" name="bank_name" id="bankName" value="<%= v('bank_name') %>" required data-label="Bank name"></div>
+        <div class="f"><label>Account holder name</label><input type="text" name="account_holder" value="<%= v('account_holder') %>" data-label="Account holder"></div>
+        <div class="f"></div>
+        <div class="f"><label>Account number <span class="req">*</span></label><input type="password" name="bank_account" id="acc1" value="<%= v('bank_account') %>" required inputmode="numeric" pattern="[0-9 ]{6,20}" autocomplete="off" data-label="Account number" data-msg="Enter a valid account number"></div>
+        <div class="f"><label>Re-enter account number <span class="req">*</span></label><input type="text" name="bank_account_confirm" id="acc2" value="<%= v('bank_account') %>" required inputmode="numeric" autocomplete="off" data-msg="Account numbers do not match"></div>
+      </div>
+    </section>
+
+    <section class="ob-pane" data-step="3">
+      <h2>Education &amp; experience</h2>
+      <p class="ob-sub">A short summary is enough – certificates are uploaded in the next step.</p>
+      <div class="f"><label>Qualifications</label><textarea name="qualification" rows="4" placeholder="e.g. B.Com, Delhi University, 2022, 68%" data-label="Qualifications"><%= v('qualification') %></textarea></div>
+      <div class="f"><label>Previous employment <span class="muted small">(leave blank if fresher)</span></label><textarea name="prev_employment" rows="4" placeholder="Company, designation, from – to" data-label="Previous employment"><%= v('prev_employment') %></textarea></div>
+    </section>
+
+    <section class="ob-pane" data-step="4">
+      <h2>Documents</h2>
+      <p class="ob-sub">PDF, JPG or PNG · max 5 MB each. A clear phone photo is fine.</p>
+      <div class="ob-docs">
+        <% DOCS.forEach(function (d) { const done = !!have[d[1]]; %>
+        <label class="ob-doc <%= done ? 'done' : '' %>">
+          <input type="file" name="<%= d[0] %>" accept=".pdf,.jpg,.jpeg,.png" <%= d[2] && !done ? 'required' : '' %> data-label="<%= d[1] %>" data-msg="Please upload: <%= d[1] %>">
+          <span class="ob-doc-ic"><%= d[0] === 'photo' ? '👤' : '📄' %></span>
+          <span class="ob-doc-t"><b><%= d[1] %></b><small class="ob-doc-s"><%= done ? '✔ Uploaded: ' + have[d[1]] : (d[2] ? 'Required' : 'Optional') %></small></span>
+          <span class="ob-doc-btn"><%= done ? 'Replace' : 'Choose file' %></span>
+        </label>
+        <% }) %>
+      </div>
+    </section>
+
+    <section class="ob-pane" data-step="5">
+      <h2>Review &amp; submit</h2>
+      <p class="ob-sub">Please check your details. Click <b>Edit</b> on any section to change it.</p>
+      <div id="obReview"></div>
+      <label class="check ob-decl"><input type="checkbox" name="declaration" value="1" required data-msg="Please tick the declaration"> I declare that the information and documents provided are true and correct to the best of my knowledge.</label>
+    </section>
+
+    <div class="ob-err" id="obErr"></div>
+    <div class="ob-nav">
+      <button type="button" class="btn btn-light" id="obPrev">← Back</button>
+      <span class="small muted" id="obCount"></span>
+      <button type="button" class="btn" id="obNext">Save &amp; continue →</button>
+      <button type="submit" class="btn btn-green" id="obSubmit">✔ Submit onboarding form</button>
+    </div>
+  </form>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('obForm');
+  var panes = [].slice.call(form.querySelectorAll('.ob-pane'));
+  var tabs = [].slice.call(document.querySelectorAll('.ob-step'));
+  var prev = document.getElementById('obPrev'), next = document.getElementById('obNext'), submit = document.getElementById('obSubmit');
+  var err = document.getElementById('obErr'), bar = document.getElementById('obBar'), count = document.getElementById('obCount');
+  var cur = 0, reached = 0;
+
+  function fieldMsg(el) {
+    if (el.id === 'acc2') return el.getAttribute('data-msg');
+    if (el.validity.patternMismatch && el.getAttribute('data-msg')) return el.getAttribute('data-msg');
+    if (el.type === 'file' || el.type === 'checkbox') return el.getAttribute('data-msg');
+    var lab = el.closest('.f') && el.closest('.f').querySelector('label');
+    return (lab ? lab.textContent.replace('*', '').trim() : 'This field') + ' is required';
+  }
+  function invalidIn(i) {
+    var acc1 = document.getElementById('acc1'), acc2 = document.getElementById('acc2');
+    acc2.setCustomValidity(acc1.value.replace(/\s/g, '') === acc2.value.replace(/\s/g, '') ? '' : 'mismatch');
+    var bad = [];
+    panes[i].querySelectorAll('input,select,textarea').forEach(function (el) {
+      el.classList.remove('bad');
+      if (!el.checkValidity()) { el.classList.add('bad'); bad.push(el); }
+    });
+    return bad;
+  }
+  function showErr(bad) {
+    if (!bad.length) { err.innerHTML = ''; err.style.display = 'none'; return; }
+    err.innerHTML = '<b>Please fix the following:</b><ul>' + bad.map(function (el) { return '<li>' + fieldMsg(el) + '</li>'; }).join('') + '</ul>';
+    err.style.display = 'block';
+    if (bad[0].type !== 'file') bad[0].focus();
+  }
+  function go(i, noScroll) {
+    cur = Math.max(0, Math.min(panes.length - 1, i));
+    reached = Math.max(reached, cur);
+    panes.forEach(function (p, k) { p.style.display = k === cur ? 'block' : 'none'; });
+    tabs.forEach(function (t, k) { t.classList.toggle('on', k === cur); t.classList.toggle('done', k < reached || (k < cur)); t.disabled = k > reached; });
+    prev.style.visibility = cur === 0 ? 'hidden' : 'visible';
+    next.style.display = cur === panes.length - 1 ? 'none' : '';
+    submit.style.display = cur === panes.length - 1 ? '' : 'none';
+    count.textContent = 'Step ' + (cur + 1) + ' of ' + panes.length;
+    bar.style.width = Math.round((cur / (panes.length - 1)) * 100) + '%';
+    if (cur === panes.length - 1) buildReview();
+    showErr([]);
+    if (!noScroll) window.scrollTo({ top: document.querySelector('.ob-wrap').offsetTop - 10, behavior: 'smooth' });
+  }
+  next.addEventListener('click', function () {
+    var bad = invalidIn(cur);
+    if (bad.length) return showErr(bad);
+    go(cur + 1);
+  });
+  prev.addEventListener('click', function () { go(cur - 1); });
+  tabs.forEach(function (t, k) { t.addEventListener('click', function () {
+    if (k > cur) { for (var s = cur; s < k; s++) { var bad = invalidIn(s); if (bad.length) { go(s); return showErr(bad); } } }
+    go(k);
+  }); });
+  form.addEventListener('submit', function (e) {
+    for (var s = 0; s < panes.length; s++) {
+      var bad = invalidIn(s);
+      if (bad.length) { e.preventDefault(); e.stopImmediatePropagation(); go(s); showErr(bad); return; }
+    }
+    submit.textContent = 'Submitting… please wait';
+  }, true);
+
+  function esc(t) { return String(t || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function buildReview() {
+    var html = '';
+    panes.slice(0, -1).forEach(function (p, k) {
+      var rows = '';
+      p.querySelectorAll('[data-label]').forEach(function (el) {
+        var val = el.type === 'file' ? (el.files[0] ? el.files[0].name : (el.closest('.ob-doc').classList.contains('done') ? 'Uploaded earlier' : '')) : el.value;
+        if (el.name === 'bank_account' && val) val = '•••• ' + val.replace(/\s/g, '').slice(-4);
+        rows += '<tr><td>' + esc(el.getAttribute('data-label')) + '</td><td>' + (val ? esc(val) : '<span class="muted">—</span>') + '</td></tr>';
+      });
+      html += '<div class="ob-rev"><div class="ob-rev-h"><b>' + esc(p.querySelector('h2').textContent) + '</b><button type="button" class="btn btn-sm btn-light" data-edit="' + k + '">Edit</button></div><table>' + rows + '</table></div>';
+    });
+    var box = document.getElementById('obReview');
+    box.innerHTML = html;
+    box.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { go(+b.getAttribute('data-edit')); }); });
+  }
+
+  // helpers
+  var same = document.getElementById('same_addr');
+  same.addEventListener('change', function () { if (same.checked) form.permanent_address.value = form.current_address.value; });
+  form.querySelectorAll('.upper').forEach(function (el) { el.addEventListener('input', function () { el.value = el.value.toUpperCase(); }); });
+  form.querySelectorAll('.ob-doc input[type=file]').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var box = inp.closest('.ob-doc'), f = inp.files[0];
+      if (!f) return;
+      if (f.size > 5 * 1024 * 1024) { alert('File is larger than 5 MB. Please choose a smaller file.'); inp.value = ''; return; }
+      box.classList.add('done');
+      box.querySelector('.ob-doc-s').textContent = '✔ ' + f.name;
+      box.querySelector('.ob-doc-btn').textContent = 'Change';
+    });
+  });
+  var ifsc = document.getElementById('ifsc'), info = document.getElementById('ifscInfo'), bank = document.getElementById('bankName');
+  ifsc.addEventListener('change', function () {
+    var code = ifsc.value.trim().toUpperCase();
+    info.textContent = '';
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code) || !window.fetch) return;
+    fetch('https://ifsc.razorpay.com/' + code).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) { info.textContent = 'IFSC not found – please double-check it.'; return; }
+      info.textContent = '✔ ' + d.BANK + ', ' + d.BRANCH + ' (' + d.CITY + ')';
+      if (!bank.value) bank.value = d.BANK;
+    }).catch(function () {});
+  });
+
+  go(<%= Object.keys(old).length ? 5 : 0 %>, true);
+})();
+</script>
 <%- include('../partials/public_footer') %>
