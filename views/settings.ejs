@@ -134,7 +134,11 @@
     <div class="f"><label>Conveyance (₹/month)</label><input type="number" step="0.01" name="salary_conveyance" value="<%= s.salary_conveyance %>"></div>
     <div class="f"><label>Medical (₹/month)</label><input type="number" step="0.01" name="salary_medical" value="<%= s.salary_medical %>"></div>
   </div>
-  <p class="hint">Special allowance = monthly CTC − (Basic + HRA + Conveyance + Medical).</p>
+  <div class="grid g4">
+    <div class="f"><label>Gratuity % of Basic</label><input type="number" step="0.01" name="gratuity_pct" value="<%= s.gratuity_pct %>"><div class="hint">4.81% is standard; 0 = not in CTC</div></div>
+    <div class="f" style="grid-column:span 3"><label>&nbsp;</label><label class="check"><input type="checkbox" name="ctc_include_pf" value="1" <%= s.ctc_include_pf !== '0' ? 'checked' : '' %>> Employer PF is part of CTC</label></div>
+  </div>
+  <p class="hint">Basic % is of the monthly fixed CTC. Gross (A) = monthly fixed CTC − Employer PF − Gratuity. Special allowance = Gross − (Basic + HRA + Conveyance + Medical). The offer letter Annexure shows Gross (A) + Retirals (B) + Incentive (C) = CTC.</p>
   <h2 class="mt">Statutory deductions</h2>
   <div class="grid g4">
     <div class="f"><label>PF rate %</label><input type="number" step="0.01" name="pf_rate" value="<%= s.pf_rate %>"></div>

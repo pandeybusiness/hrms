@@ -11,6 +11,7 @@
       <div class="f"><label>Department</label>
         <select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= offer.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
       <div class="f"><label>Annual CTC (₹) <span class="req">*</span></label><input type="number" name="ctc_annual" min="0" step="1" value="<%= offer.ctc_annual || '' %>" required></div>
+      <div class="f"><label>Incentive / variable pay (₹ per year)</label><input type="number" name="incentive_annual" min="0" step="1" value="<%= Number(offer.incentive_annual) || '' %>" placeholder="0 = none"><div class="hint">Part of CTC; shown as (C) in the salary break-up.</div></div>
       <div class="f"><label>Date of joining <span class="req">*</span></label><input type="date" name="joining_date" value="<%= offer.joining_date || '' %>" required></div>
       <div class="f"><label>Offer valid till</label><input type="date" name="expiry_date" value="<%= offer.expiry_date || '' %>"></div>
       <div class="f"><label>Work location</label><input type="text" name="work_location" value="<%= offer.work_location || '' %>"></div>

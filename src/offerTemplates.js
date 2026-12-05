@@ -1,98 +1,75 @@
 'use strict';
-// Built-in offer letter templates (IndiEducation format). Seeded into `offer_templates` on first start;
-// HR can edit them in Settings → Offer Letters. {{letterhead}} and {{salary_table}} are HTML, other values are escaped.
+// Built-in offer letter templates (formal Indian offer-letter format: numbered terms + Annexure-I CTC break-up).
+// Seeded into `offer_templates`; HR can edit them in Settings → Offer Letters.
+// {{letterhead}}, {{salary_table}} and {{annexure}} are HTML, other values are escaped.
 
-const NAVY = '#1f3b63';
-const H = (t) => `<h3 style="color:${NAVY};font-size:15px;margin:18px 0 6px">${t}</h3>`;
-const LBL = `style="background:#eaf1fb;color:${NAVY};font-weight:600;border:1px solid #d6dfeb;padding:7px 10px;width:20%"`;
-const VAL = `style="border:1px solid #d6dfeb;padding:7px 10px;width:30%"`;
+const NAVY = '#12295c';
+const P = 'style="margin:0 0 9px;text-align:justify"';
+const LI = 'style="margin:0 0 9px;text-align:justify"';
+const term = (title, html) => `<li ${LI}><b>${title}:</b> ${html}</li>`;
+const bullets = (items) => `<ul style="margin:4px 0 0 16px;padding:0">${items.map((i) => `<li style="margin:0 0 2px">${i}</li>`).join('')}</ul>`;
 
-const detailsTable = `<table style="border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 4px">
-<tr><td ${LBL}>Designation</td><td ${VAL}>{{designation}}</td><td ${LBL}>Department</td><td ${VAL}>{{department}}</td></tr>
-<tr><td ${LBL}>Date of Joining</td><td ${VAL}>{{joining_date}}</td><td ${LBL}>Work Location</td><td ${VAL}>{{work_location}}</td></tr>
-<tr><td ${LBL}>Employment Type</td><td ${VAL}>{{employment_type}}</td><td ${LBL}>Working Days</td><td ${VAL}>{{working_days}}</td></tr>
-<tr><td ${LBL}>Working Hours</td><td ${VAL}>{{working_hours}}</td><td ${LBL}>Annual CTC</td><td ${VAL}>{{ctc_annual}}</td></tr>
-</table>`;
+const OJT_ROW = (a, b) => `<tr><td style="border:1px solid #9aa9bd;padding:5px 9px;width:30%">${a}</td><td style="border:1px solid #9aa9bd;padding:5px 9px">${b}</td></tr>`;
+const OJT_TH = `style="background:#eef3fa;color:${NAVY};text-align:left;border:1px solid #9aa9bd;padding:5px 9px"`;
 
-const opening = (intro) => `{{letterhead}}
-<p><strong>Date:</strong> {{date}}</p>
-<p><strong>To,</strong><br>{{candidate_name}}<br>{{candidate_address}}</p>
-<p><strong>Subject: Offer of Employment – {{designation}}</strong></p>
-<p>Dear {{candidate_name}},</p>
-${intro}
-${H('1. Employment Details')}
-${detailsTable}
-${H('2. Compensation Details')}
-<p>Your annual Cost to Company (CTC) will be <strong>{{ctc_annual}}</strong>, payable as per the company's payroll policy. A detailed salary breakup will be shared separately. Any applicable statutory deductions, including PF and TDS, will be made as per applicable laws.</p>
-${H('3. Probation Period')}
-<p>You will be on probation for an initial period of <strong>3 months</strong> from your date of joining. Your performance, conduct and suitability will be evaluated during this period. Confirmation of employment will be communicated in writing by the management.</p>`;
+/** Common letter: role-specific terms are inserted after "Probation". */
+const letter = (intro, roleTerms) => `{{letterhead}}
+<p style="margin:0 0 14px">Dated: {{date}}</p>
+<p style="margin:0 0 14px"><b>{{candidate_name}}</b><br>{{candidate_address}}<br>e-mail: {{candidate_email}}</p>
+<p style="margin:0 0 10px"><b>Dear {{candidate_first_name}},</b></p>
+<p ${P}>${intro}</p>
+<ol style="margin:6px 0 0 18px;padding:0">
+${term('Compensation', 'Your annual compensation (Cost to Company) will be <b>{{ctc_annual_num}} (In words: {{ctc_words}})</b>. Refer <b>Annexure-I</b> for the detailed salary break-up.')}
+${term('Place of Posting', 'Your initial place of posting will be at our office located at <b>{{work_location}}</b>. The management may, at its discretion, transfer you to any of its offices or locations in India, existing or future, depending on business requirements. On such transfer, the rules and regulations applicable to that position or location will apply to you.')}
+${term('Date of Joining', 'We request you to join your duties no later than <b>{{joining_date}}</b>. Please note that failure to join by this date may result in the cancellation of this offer.')}
+${term('Probation Period &amp; Confirmation', 'You will be on probation for an initial period of <b>3 (three) months</b> from your date of joining. Your employment will be confirmed in writing subject to satisfactory performance and conduct. The probation period may be extended at the discretion of the management.')}
+${roleTerms}
+${term('Working Hours, Leave &amp; Holidays', 'Your working days will be <b>{{working_days}}</b> and working hours <b>{{working_hours}}</b>. Leave entitlement and holidays will be as per the company\'s leave policy. You will report to <b>{{reporting_to}}</b>.')}
+${term('Background Verification', 'This offer is contingent upon the successful completion of background checks, reference checks and verification of the documents submitted by you. Any discrepancy found may lead to withdrawal of this offer or termination of employment.')}
+${term('Confidentiality', 'You must maintain strict confidentiality of all company information, student and client data, business strategies and internal records, during and after your employment. Your position is a whole-time employment and you shall not take up any other work for remuneration without written permission from the company.')}
+${term('Notice Period &amp; Termination', 'During probation, either party may terminate the employment by giving <b>15 (fifteen) days\' written notice</b> or salary in lieu thereof. After confirmation, the notice period will be <b>1 (one) month</b> or salary in lieu thereof, subject to company policy and applicable law.')}
+${term('Appointment Letter', 'A detailed appointment letter will be issued to you after joining, which will formalise the terms of your employment with {{company_name}}.')}
+${term('Acceptance', 'Please accept this offer on or before <b>{{expiry_date}}</b> as a token of your acceptance of the above terms.')}
+</ol>
+<p ${P}>We are excited to have you on board and look forward to a successful journey together. Once again, congratulations!</p>
+<p style="margin:18px 0 0">Sincerely,<br><b>{{signatory_name}}</b><br><b>{{signatory_designation}}</b><br><b>{{company_name}}</b></p>
+<p style="margin:22px 0 4px"><b>Candidate Acceptance</b></p>
+<p style="margin:0 0 6px">I, {{candidate_name}}, accept the offer of employment on the terms and conditions mentioned above.</p>
+<p style="margin:0"><b>Candidate Signature:</b> ____________________________<br><b>Date:</b> ____________________________</p>
+{{annexure}}`;
 
-const list = (items) => `<ul style="margin:4px 0 0 18px;padding:0">${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+const introStd = 'With reference to your application and the subsequent discussions and interviews you had with us, we are pleased to offer you the position of <b>{{designation}}</b> in the <b>{{department}}</b> department with <b>{{company_name}}</b>, as per the details mentioned below:';
 
-const closing = (n) => `${H(`${n}. Leave and Attendance`)}
-<p>Leave entitlement, weekly offs and attendance will be governed by the company's HR policies and applicable labour laws.</p>
-${H(`${n + 1}. Confidentiality`)}
-<p>You must maintain the confidentiality of all company information, student data, business strategies, client information and internal records during and after your employment.</p>
-${H(`${n + 2}. Notice Period`)}
-<p>During probation, either party may terminate the employment by providing <strong>15 days' written notice</strong> or salary in lieu thereof. After confirmation, either party must provide <strong>30 days' written notice</strong> or salary in lieu thereof, subject to company policy and applicable law.</p>
-${H(`${n + 3}. Company Policies`)}
-<p>You are expected to comply with all company policies, professional standards, code of conduct and management instructions as communicated from time to time.</p>
-${H(`${n + 4}. Acceptance of Offer`)}
-<p>Please sign and return a copy of this offer letter as confirmation of your acceptance of the above terms and conditions. We welcome you to {{company_name}} and wish you a successful and rewarding professional journey with us.</p>
-<p style="margin-top:22px"><strong>For {{company_name_upper}}</strong></p>
-<p style="margin-top:34px">____________________________<br>Authorized Signatory<br>Name: {{signatory_name}}<br>Designation: {{signatory_designation}}<br>Company Seal</p>
-<h3 style="color:${NAVY};font-size:15px;margin:18px 0 6px">Candidate Acceptance</h3>
-<p>I, {{candidate_name}}, hereby accept the offer of employment and agree to the terms and conditions mentioned above.</p>
-<p><strong>Candidate Signature:</strong> ____________________________<br><strong>Date:</strong> ____________________________</p>`;
-
-const OJT_TABLE_ROW = (a, b) => `<tr><td style="border:1px solid #d6dfeb;padding:7px 10px;width:30%">${a}</td><td style="border:1px solid #d6dfeb;padding:7px 10px">${b}</td></tr>`;
-
-const STANDARD = `${opening(`<p>We are pleased to offer you the position of <strong>{{designation}}</strong> at <strong>{{company_name}}</strong>, subject to the terms and conditions mentioned in this offer letter.</p>
-<p>We were impressed with your qualifications, experience and suitability for this role, and look forward to having you as a valuable part of our growing team.</p>`)}
-${H('4. On-the-Job Training (OJT)')}
-<p>You will undergo an initial <strong>20-day OJT period commencing from your Date of Joining (DOJ)</strong>. During this period, you will be expected to achieve a target of <strong>either 2 admissions or ₹2,00,000 in revenue</strong>. Your performance during OJT will be reviewed by the management.</p>
-${H('5. Roles and Responsibilities')}
-<p>You will be responsible for:</p>
-${list([
+const STANDARD = letter(introStd, `${term('On-the-Job Training (OJT)', 'You will undergo an initial <b>20-day OJT period</b> from your date of joining. During this period you are expected to achieve a target of <b>either 2 admissions or ₹2,00,000 in revenue</b>. Your performance during OJT will be reviewed by the management.')}
+${term('Roles &amp; Responsibilities', `You will be responsible for:${bullets([
   'Handling prospective student enquiries and admissions.',
   'Counselling students regarding online UG and PG programmes.',
-  'Achieving assigned monthly admission and revenue targets.',
+  'Achieving the assigned monthly admission and revenue targets.',
   'Maintaining accurate lead records and follow-ups in the CRM.',
-  'Ensuring professional communication with students.',
-  'Following company policies and reporting structures.',
-])}
-${closing(6)}`;
+  'Ensuring professional communication with students and following the reporting structure.',
+])}`)}`);
 
-const ATL = `${opening(`<p>We are pleased to offer you the position of <strong>{{designation}}</strong> in the <strong>{{department}}</strong> department at <strong>{{company_name}}</strong>, subject to the terms and conditions mentioned in this offer letter. We look forward to having you as a valuable part of our growing team.</p>`)}
-${H('4. On-the-Job Training (OJT)')}
-<p>You will undergo an initial <strong>20-day OJT period commencing from your Date of Joining (DOJ)</strong>. During this period, you will be expected to achieve the role-specific targets set out below. Your performance during OJT will be reviewed by the management.</p>
-<table style="border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 4px">
-<tr><th style="background:#eaf1fb;color:${NAVY};text-align:left;border:1px solid #d6dfeb;padding:7px 10px">OJT Target</th><th style="background:#eaf1fb;color:${NAVY};text-align:left;border:1px solid #d6dfeb;padding:7px 10px">Required Performance</th></tr>
-${OJT_TABLE_ROW('Individual Target', '2 admissions OR ₹2,00,000 individual revenue within the 20-day OJT period.')}
-${OJT_TABLE_ROW('Team Target', '10 admissions OR ₹10,00,000 total team revenue within the 20-day OJT period.')}
-</table>
-${H('5. Roles and Responsibilities')}
-${list([
-  'Guide, support and monitor the performance of assigned counsellors.',
-  "Work towards the assigned individual admission/revenue target and the team's collective target.",
-  'Monitor daily calls, follow-ups, lead management and CRM hygiene.',
-  'Conduct regular team huddles, provide coaching and support counsellors in closing admissions.',
-  'Track team performance, share daily/weekly reports and escalate operational issues.',
-  'Ensure professional student counselling and adherence to company policies.',
-])}
-${closing(6)}`;
+const ATL = letter(introStd, `${term('On-the-Job Training (OJT)', `You will undergo an initial <b>20-day OJT period</b> from your date of joining, with the following targets:
+<table style="border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0 2px">
+<tr><th ${OJT_TH}>OJT Target</th><th ${OJT_TH}>Required Performance</th></tr>
+${OJT_ROW('Individual Target', '2 admissions OR ₹2,00,000 individual revenue within the OJT period.')}
+${OJT_ROW('Team Target', '10 admissions OR ₹10,00,000 total team revenue within the OJT period.')}
+</table>`)}
+${term('Roles &amp; Responsibilities', `You will be responsible for:${bullets([
+  'Guiding, supporting and monitoring the performance of the assigned counsellors.',
+  "Achieving your individual admission / revenue target and the team's collective target.",
+  'Monitoring daily calls, follow-ups, lead management and CRM hygiene.',
+  'Conducting team huddles, coaching counsellors and supporting them in closing admissions.',
+  'Sharing daily / weekly performance reports and escalating operational issues.',
+])}`)}`);
 
-const SALES_MANAGER = `${opening(`<p>We are pleased to offer you the position of <strong>{{designation}}</strong> in the <strong>{{department}}</strong> department at <strong>{{company_name}}</strong>, subject to the terms and conditions mentioned in this offer letter. We look forward to having you as a valuable part of our growing team.</p>`)}
-${H('4. Roles and Responsibilities')}
-${list([
-  'Lead and manage the assigned admissions/sales team and drive overall business performance.',
-  'Plan and execute monthly admission and revenue targets in line with business objectives.',
-  'Monitor ATL and counsellor performance, productivity, conversions and pipeline health.',
-  'Establish sales processes, review CRM and dialer performance, and ensure timely reporting.',
-  'Coach team leaders, resolve operational challenges and coordinate with management and support teams.',
-  'Ensure ethical counselling, student experience and compliance with company policies.',
-])}
-${closing(5)}`;
+const SALES_MANAGER = letter(introStd, `${term('Roles &amp; Responsibilities', `You will be responsible for:${bullets([
+  'Leading and managing the assigned admissions / sales team and driving business performance.',
+  'Planning and achieving monthly admission and revenue targets in line with business objectives.',
+  'Monitoring team leader and counsellor productivity, conversions and pipeline health.',
+  'Establishing sales processes, reviewing CRM and dialer performance and ensuring timely reporting.',
+  'Ensuring ethical counselling, a good student experience and compliance with company policies.',
+])}`)}`);
 
 /** [name, match keywords, body, is_default] */
 const BUILTIN_TEMPLATES = [
@@ -104,7 +81,7 @@ const BUILTIN_TEMPLATES = [
 const PLACEHOLDERS = [
   'letterhead', 'date', 'candidate_name', 'candidate_first_name', 'candidate_email', 'candidate_address', 'designation', 'department',
   'joining_date', 'work_location', 'employment_type', 'working_days', 'working_hours', 'reporting_to', 'ctc_annual', 'ctc_monthly',
-  'ctc_words', 'salary_table', 'expiry_date', 'company_name', 'company_name_upper', 'company_tagline',
+  'ctc_words', 'ctc_annual_num', 'gross_monthly', 'incentive_annual', 'salary_table', 'annexure', 'expiry_date', 'company_name', 'company_name_upper', 'company_tagline',
   'company_address', 'hr_name', 'signatory_name', 'signatory_designation',
 ];
 

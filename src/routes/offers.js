@@ -27,7 +27,7 @@ async function form(res, offer, cand) {
 function offerData(b, cand) {
   return {
     candidate_id: cand.id, designation: U.str(b.designation, 150), department_id: U.intOrNull(b.department_id), work_location: U.str(b.work_location, 150),
-    reporting_to: U.str(b.reporting_to, 150), joining_date: U.dateOrNull(b.joining_date), ctc_annual: U.numOrNull(b.ctc_annual) || 0, expiry_date: U.dateOrNull(b.expiry_date),
+    reporting_to: U.str(b.reporting_to, 150), joining_date: U.dateOrNull(b.joining_date), ctc_annual: U.numOrNull(b.ctc_annual) || 0, incentive_annual: Math.max(0, U.numOrNull(b.incentive_annual) || 0), expiry_date: U.dateOrNull(b.expiry_date),
     template_id: U.intOrNull(b.template_id), candidate_address: U.str(b.candidate_address, 500) || null,
   };
 }

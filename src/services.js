@@ -67,40 +67,95 @@ async function createEmployee(data) {
 
 /* ---------------- Salary ---------------- */
 
-async function salarySplit(ctcAnnual) {
+/**
+ * CTC → monthly components (Indian CTC structure, as in standard offer letters):
+ *   Gross (A) = Basic + HRA + Conveyance + Medical + Special allowance
+ *   Retirals (B) = Employer PF + Gratuity          (Settings → Payroll)
+ *   Incentive (C) = annual variable pay, if any (part of CTC, not paid monthly)
+ *   CTC = A + B + C
+ */
+async function salarySplit(ctcAnnual, { incentive = 0 } = {}) {
   const s = await settings.all();
-  const monthly = U.round2(Number(ctcAnnual || 0) / 12);
-  const basic = Math.round((monthly * Number(s.salary_basic_pct || 50)) / 100);
+  const ctc = Math.max(0, Number(ctcAnnual || 0));
+  const inc = Math.min(ctc, Math.max(0, Number(incentive || 0)));
+  const fixedAnnual = ctc - inc;
+  const fixedMonthly = Math.round(fixedAnnual / 12);
+  const basic = Math.round((fixedMonthly * Number(s.salary_basic_pct || 50)) / 100);
+  const inclPf = s.ctc_include_pf !== '0';
+  const pfEr = inclPf ? Math.round((Math.min(basic, Number(s.pf_wage_cap || 15000)) * Number(s.pf_rate || 12)) / 100) : 0;
+  const gratuity = Math.round((basic * Number(s.gratuity_pct || 0)) / 100);
+  const gross = fixedMonthly - pfEr - gratuity;
   let hra = Math.round((basic * Number(s.salary_hra_pct || 40)) / 100);
-  let conveyance = Number(s.salary_conveyance || 0);
-  let medical = Number(s.salary_medical || 0);
-  let special = U.round2(monthly - basic - hra - conveyance - medical);
+  let conveyance = Math.round(Number(s.salary_conveyance || 0));
+  let medical = Math.round(Number(s.salary_medical || 0));
+  let special = gross - basic - hra - conveyance - medical;
   if (special < 0) {
     conveyance = 0;
     medical = 0;
-    special = U.round2(monthly - basic - hra);
+    special = gross - basic - hra;
   }
   if (special < 0) {
-    hra = U.round2(monthly - basic);
+    hra = Math.max(0, gross - basic);
     special = 0;
   }
-  return { monthly, basic, hra, conveyance, medical, special };
+  return {
+    monthly: gross, gross, basic, hra, conveyance, medical, special,
+    pf_er: pfEr, gratuity, retirals: pfEr + gratuity, fixed_monthly: fixedMonthly, fixed_annual: fixedAnnual, incentive: inc, ctc,
+  };
 }
 
-function salaryTableHtml(sp) {
-  const rows = [
-    ['Basic Salary', sp.basic],
-    ['House Rent Allowance (HRA)', sp.hra],
-    ['Conveyance Allowance', sp.conveyance],
-    ['Medical Allowance', sp.medical],
-    ['Special Allowance', sp.special],
-  ].filter((r) => r[1] > 0);
-  const td = 'style="border:1px solid #d1d5db;padding:6px 10px"';
-  const tdr = 'style="border:1px solid #d1d5db;padding:6px 10px;text-align:right"';
-  return `<table style="border-collapse:collapse;width:100%;max-width:520px;margin:8px 0 14px">
-<tr><th ${td}>Component</th><th ${tdr}>Monthly (₹)</th><th ${tdr}>Annual (₹)</th></tr>
-${rows.map((r) => `<tr><td ${td}>${r[0]}</td><td ${tdr}>${U.inr(r[1])}</td><td ${tdr}>${U.inr(r[1] * 12)}</td></tr>`).join('\n')}
-<tr><th ${td}>Total (Gross)</th><th ${tdr}>${U.inr(sp.monthly)}</th><th ${tdr}>${U.inr(sp.monthly * 12)}</th></tr></table>`;
+const n0 = (v) => U.inr(Math.round(Number(v || 0)), 0);
+
+/** CTC break-up table (Annexure). Annual figures add up exactly to the CTC. */
+function salaryTableHtml(sp, info = {}) {
+  const B = 'border:1px solid #9aa9bd;padding:5px 9px';
+  const R = `${B};text-align:right`;
+  const HEAD = 'background:#12295c;color:#ffffff;font-weight:bold';
+  const earn = [['Basic', sp.basic], ['HRA', sp.hra], ['Conveyance Allowance', sp.conveyance], ['Medical Allowance', sp.medical], ['Special Allowance', sp.special]].filter((r) => r[1] > 0);
+  const retAnnual = (sp.pf_er + sp.gratuity) * 12;
+  const grossAnnual = sp.fixed_annual - retAnnual;
+  // the last earning component absorbs the yearly rounding difference
+  const annual = earn.map((r) => r[1] * 12);
+  if (annual.length) annual[annual.length - 1] += grossAnnual - annual.reduce((x, y) => x + y, 0);
+  const row = (l, m, a, bold) => `<tr><td style="${B}">${bold ? `<b>${l}</b>` : l}</td><td style="${R}">${bold ? `<b>${m}</b>` : m}</td><td style="${R}">${bold ? `<b>${a}</b>` : a}</td></tr>`;
+  const infoRows = [['Name', info.name], ['Designation', info.designation], ['Department', info.department]].filter((r) => r[1] && r[1] !== '-')
+    .map((r) => `<tr><td style="${B}"><b>${r[0]}</b></td><td colspan="2" style="${B}">${U.esc(r[1])}</td></tr>`).join('');
+  return `<table style="border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0 12px">
+<tr><td colspan="3" style="${B};text-align:center"><b>Annexure - I</b></td></tr>
+${infoRows}
+<tr><td colspan="3" style="${B};text-align:center"><b>CTC Details</b></td></tr>
+<tr><td style="${B};${HEAD}">Earning Components</td><td style="${R};${HEAD}">Monthly (₹)</td><td style="${R};${HEAD}">Annual (₹)</td></tr>
+${earn.map((r, i) => row(r[0], n0(r[1]), n0(annual[i]))).join('\n')}
+${row('Gross: Sub Total (A)', n0(sp.gross), n0(grossAnnual), true)}
+${sp.pf_er ? row('Employer PF Contribution', n0(sp.pf_er), n0(sp.pf_er * 12)) : ''}
+${sp.gratuity ? row('Gratuity', n0(sp.gratuity), n0(sp.gratuity * 12)) : ''}
+${sp.retirals ? row('Retiral Benefits: Sub Total (B)', n0(sp.retirals), n0(retAnnual), true) : ''}
+${sp.incentive ? row('Incentive / Variable Pay (C)', '-', n0(sp.incentive), true) : ''}
+${row(`CTC (A${sp.retirals ? ' + B' : ''}${sp.incentive ? ' + C' : ''})`, n0(sp.fixed_monthly), n0(sp.ctc), true)}
+</table>`;
+}
+
+/** Full Annexure page: break-up table + notes. Starts on a new page in the PDF. */
+function annexureHtml(sp, info) {
+  const li = (t) => `<li>${t}</li>`;
+  const inc = sp.incentive
+    ? `<p style="margin:10px 0 4px"><b>Incentive / Variable Pay:</b></p><ul style="margin:0 0 0 18px;padding:0">
+${li('Over and above the fixed compensation, you will be eligible for the incentive plan of the company, in line with the company\'s objectives.')}
+${li('The actual payout may vary depending on individual and company performance (achievement of monthly / annual targets) and management discretion.')}
+${li('The incentive plan is reviewed periodically and the company reserves the right to modify or discontinue it.')}
+${li('All incentives are payable after statutory deductions and tax deducted at source, as applicable.')}</ul>`
+    : '';
+  return `<div class="pdf-pagebreak-before letter-annexure">
+${salaryTableHtml(sp, info)}
+${inc}
+<p style="margin:10px 0 4px"><b>Please note:</b></p>
+<ul style="margin:0 0 0 18px;padding:0">
+${li('PF &amp; ESIC are applicable as per the statutory acts and norms.')}
+${li('Remuneration and other payouts are payable after all statutory deductions and tax deducted at source (TDS), as applicable from time to time.')}
+${sp.gratuity ? li('Gratuity will be paid in accordance with the Payment of Gratuity Act, 1972.') : ''}
+${li('You are expected to keep your salary package strictly confidential.')}
+</ul>
+</div>`;
 }
 
 /* ---------------- Offers ---------------- */
@@ -149,12 +204,11 @@ async function resolveTemplate(templateId, designation) {
 const dmy = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
 
 function letterheadHtml(s) {
-  const tagline = s.company_tagline ? `<div style="font-style:italic;color:#6b7280;font-size:13px">${U.esc(s.company_tagline)}</div>` : '';
-  // A logo usually contains the company name already, so show it large instead of repeating the name
   const head = s.company_logo_url
-    ? `<img src="${U.esc(s.company_logo_url)}" alt="${U.esc(s.company_name)}" style="max-height:80px;max-width:360px">`
-    : `<div style="font-size:26px;font-weight:800;color:#1f3b63;letter-spacing:.5px">${U.esc(String(s.company_name || '').toUpperCase())}</div>`;
-  return `<div style="text-align:center;border-bottom:2px solid #2b6cb0;padding-bottom:8px;margin-bottom:16px">${head}${s.company_logo_url ? '' : tagline}</div>`;
+    ? `<img src="${U.esc(s.company_logo_url)}" alt="${U.esc(s.company_name)}" style="max-height:64px;max-width:260px">`
+    : `<div style="font-size:24px;font-weight:800;color:#12295c;letter-spacing:.5px">${U.esc(String(s.company_name || '').toUpperCase())}</div>`;
+  // <!--lh--> markers: the PDF repeats this logo at the top of every page instead
+  return `<!--lh--><div class="letter-head" style="text-align:right;margin-bottom:18px">${head}</div><!--/lh-->`;
 }
 
 /** Build the offer letter HTML from a template (offer.template_id, or auto-picked by designation). */
@@ -162,7 +216,7 @@ async function buildOfferBody(offer, candidate, tplOverride) {
   const s = await settings.all();
   const tpl = tplOverride || (await resolveTemplate(offer.template_id, offer.designation));
   const dept = offer.department_id ? await db.val('SELECT name FROM departments WHERE id = ?', [offer.department_id]) : '';
-  const sp = await salarySplit(offer.ctc_annual);
+  const sp = await salarySplit(offer.ctc_annual, { incentive: offer.incentive_annual });
   const vars = {
     letterhead: letterheadHtml(s),
     date: dmy(U.ymd()),
@@ -181,6 +235,9 @@ async function buildOfferBody(offer, candidate, tplOverride) {
     ctc_annual: U.money(offer.ctc_annual),
     ctc_monthly: U.money(U.round2(Number(offer.ctc_annual || 0) / 12)),
     ctc_words: U.amountInWords(offer.ctc_annual),
+    ctc_annual_num: n0(offer.ctc_annual),
+    gross_monthly: U.money(sp.gross),
+    incentive_annual: sp.incentive ? U.money(sp.incentive) : '',
     ojt_team_target: offer.ojt_team_target || 'Team target as assigned by the management',
     expiry_date: U.fdate(offer.expiry_date) || 'the date communicated by HR',
     company_name: s.company_name,
@@ -190,9 +247,14 @@ async function buildOfferBody(offer, candidate, tplOverride) {
     hr_name: s.hr_name,
     signatory_name: s.signatory_name || s.hr_name,
     signatory_designation: s.signatory_designation || 'HR',
-    salary_table: salaryTableHtml(sp),
+    salary_table: salaryTableHtml(sp, { name: candidate.name, designation: offer.designation, department: dept }),
+    annexure: annexureHtml(sp, { name: candidate.name, designation: offer.designation, department: dept }),
   };
-  return U.renderTpl(tpl ? tpl.body : s.offer_template, vars, ['salary_table', 'letterhead']);
+  return U.renderTpl(tpl ? tpl.body : s.offer_template, vars, ['salary_table', 'letterhead', 'annexure'])
+    // no department chosen → drop "in the - department"
+    .replace(/ in the (<b>|<strong>)-(<\/b>|<\/strong>) department/g, '')
+    // no address → no empty line in the address block
+    .replace(/<br>\s*<br>(e-mail:)/g, '<br>$1');
 }
 
 /** Mark a draft offer as sent and email the candidate. Returns the mail result. */
@@ -296,7 +358,7 @@ async function acceptOffer(offer, { signature, remarks, ip }, req) {
       onboarding_token: U.token(24),
     });
     emp = await db.row('SELECT * FROM employees WHERE id = ?', [id]);
-    const sp = await salarySplit(offer.ctc_annual);
+    const sp = await salarySplit(offer.ctc_annual, { incentive: offer.incentive_annual });
     await db.q(
       `INSERT INTO salary_structures (employee_id, ctc_annual, basic, hra, conveyance, medical, special, effective_from, updated_at)
        VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE ctc_annual = VALUES(ctc_annual)`,

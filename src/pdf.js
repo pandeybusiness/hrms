@@ -54,50 +54,91 @@ function prepare(html) {
   return h;
 }
 
-/** Render letter HTML to a PDF Buffer. */
+/** Render letter HTML to a PDF Buffer: logo on top of every page, company details in the footer. */
 async function letterPdf(html, { title = 'Offer Letter' } = {}) {
   const s = await settings.all();
-  const body = await embedLogo(prepare(html));
+  let src = String(html || '');
+  // the letterhead logo moves into the page header (repeated on every page)
+  const hasLh = /<!--lh-->[\s\S]*?<!--\/lh-->/.test(src);
+  src = src.replace(/<!--lh-->[\s\S]*?<!--\/lh-->/, '');
+  const body = await embedLogo(prepare(src));
   const content = htmlToPdfmake(body, {
     window: getWindow(),
     tableAutoSize: true,
     defaultStyles: {
-      p: { margin: [0, 0, 0, 5] },
+      p: { margin: [0, 0, 0, 6] },
       h3: { fontSize: 11.5, bold: true, margin: [0, 7, 0, 3] },
       hr: { margin: [0, 4, 0, 10] },
       div: { margin: [0, 0, 0, 0] },
       ul: { margin: [10, 0, 0, 6] },
+      ol: { margin: [12, 2, 0, 6] },
       li: { margin: [0, 1, 0, 1] },
       td: { margin: [4, 3, 4, 3] },
       th: { margin: [4, 3, 4, 3], bold: true },
     },
   });
-  const pageW = 595.28 - 96;
+  const pageW = 595.28 - 110;
   (function fix(nodes) {
     for (const n of nodes) {
       if (!n || typeof n !== 'object') continue;
       if (n.table) n.dontBreakRows = true;
-      if (n.canvas) n.canvas.forEach((c) => { if (c.type === 'line') { c.x2 = pageW; c.lineColor = '#2b6cb0'; c.lineWidth = 1.5; } });
+      if (n.canvas) n.canvas.forEach((c) => { if (c.type === 'line') { c.x2 = pageW; c.lineColor = '#12295c'; c.lineWidth = 1.2; } });
       if (Array.isArray(n.stack)) fix(n.stack);
       if (Array.isArray(n.text)) fix(n.text);
+      if (Array.isArray(n.ul)) fix(n.ul);
+      if (Array.isArray(n.ol)) fix(n.ol);
     }
   })(content);
   // keep the signature / acceptance block together on one page
   const txt = (n) => (typeof n === 'string' ? n : n && n.text ? (Array.isArray(n.text) ? n.text.map(txt).join('') : txt(n.text)) : '');
-  const sig = content.findIndex((n) => /^For\s/.test(txt(n).trim()));
-  if (sig > 0) content.push({ stack: content.splice(sig), unbreakable: true });
-  const footerText = `${String(s.company_name || '').toUpperCase()}  |  HR DOCUMENT`;
+  const sig = content.findIndex((n) => /^(For\s|Sincerely|Yours)/.test(txt(n).trim()));
+  const isBreak = (n) => !!n && typeof n === 'object' && ((Array.isArray(n.style) && n.style.some((x) => /pdf-pagebreak-before/.test(x))) || (Array.isArray(n.stack) && isBreak(n.stack[0])));
+  const annex = content.findIndex(isBreak);
+  if (annex > 0) content[annex].pageBreak = 'before'; // Annexure starts on a new page
+  if (sig > 0) {
+    const end = annex > sig ? annex : content.length;
+    const block = content.splice(sig, end - sig);
+    content.splice(sig, 0, { stack: block, unbreakable: true });
+  }
+
+  let logo = null;
+  if (hasLh) {
+    const li = await logoImage();
+    if (li) {
+      const maxH = 44;
+      const maxW = 190;
+      let w = li.w && li.h ? (li.w / li.h) * maxH : maxW;
+      let h = maxH;
+      if (w > maxW) { h = (h * maxW) / w; w = maxW; }
+      logo = { columns: [{ text: '', width: '*' }, { image: li.src, width: w, height: h }], margin: [55, 26, 55, 0] };
+    } else {
+      logo = { text: String(s.company_name || '').toUpperCase(), alignment: 'right', bold: true, fontSize: 16, color: '#12295c', margin: [55, 30, 55, 0] };
+    }
+  }
+  const contact = [s.company_phone, s.hr_email, String(s.company_website || '').replace(/^https?:\/\//, '')].filter(Boolean).join('    |    ');
   const doc = getPrinter().createPdfKitDocument({
     info: { title, author: s.company_name || 'HR' },
     pageSize: 'A4',
-    pageMargins: [48, 40, 48, 50],
+    pageMargins: [55, hasLh ? 92 : 45, 55, 70],
     content,
-    defaultStyle: { font: 'Roboto', fontSize: 10, lineHeight: 1.25, color: '#1f2937' },
+    header: logo ? () => logo : undefined,
+    defaultStyle: { font: 'Roboto', fontSize: 10, lineHeight: 1.22, color: '#1f2937' },
     footer: (page, pages) => ({
-      margin: [48, 14, 48, 0],
-      columns: [
-        { text: footerText, fontSize: 8, color: '#6b7280' },
-        { text: `Page ${page} of ${pages}`, alignment: 'right', fontSize: 8, color: '#6b7280' },
+      margin: [55, 8, 55, 0],
+      stack: [
+        { canvas: [{ type: 'line', x1: 0, y1: 0, x2: pageW, y2: 0, lineWidth: 0.6, lineColor: '#cbd5e1' }] },
+        {
+          columns: [
+            {
+              stack: [
+                { text: String(s.company_name || '').toUpperCase(), fontSize: 8.5, bold: true, color: '#f59e0b', margin: [0, 5, 0, 1] },
+                s.company_address ? { text: s.company_address, fontSize: 7.5, color: '#475569' } : '',
+                contact ? { text: contact, fontSize: 7.5, color: '#475569' } : '',
+              ],
+            },
+            { text: `Page ${page} of ${pages}`, alignment: 'right', fontSize: 7.5, color: '#94a3b8', width: 70, margin: [0, 6, 0, 0] },
+          ],
+        },
       ],
     }),
   });

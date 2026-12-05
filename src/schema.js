@@ -375,6 +375,9 @@ const DEFAULT_SETTINGS = {
   unmarked_absent: '1',
   // leave approval: 'manager_hr' (reporting manager, then HR) or 'hr'
   leave_approval: 'manager_hr',
+  // CTC structure: employer PF + gratuity are part of CTC (shown as Retirals in the offer annexure)
+  ctc_include_pf: '1',
+  gratuity_pct: '4.81',
 };
 
 /** Columns added after v1 (added only if missing, so it's safe on every start). */
@@ -405,6 +408,7 @@ const COLUMNS = [
   ['leave_requests', 'manager_note', 'VARCHAR(255) NULL'],
   ['leave_requests', 'manager_at', 'DATETIME NULL'],
   ['payslips', 'lop_note', 'VARCHAR(255) NULL'],
+  ['offers', 'incentive_annual', 'DECIMAL(12,2) NOT NULL DEFAULT 0'],
 ];
 
 async function addMissingColumns() {
@@ -444,6 +448,17 @@ async function migrate() {
   }
   // OJT team target is now written in the template itself (no separate field)
   await db.q("UPDATE offer_templates SET body = REPLACE(body, '{{ojt_team_target}}', '10 admissions OR ₹10,00,000 total team revenue') WHERE body LIKE '%{{ojt_team_target}}%'");
+  // Offer letter format v2 (numbered terms + Annexure-I CTC break-up): upgrade the built-in templates once.
+  // The previous text is kept as an inactive "(old format)" copy so nothing edited by HR is lost.
+  {
+    const { BUILTIN_TEMPLATES } = require('./offerTemplates');
+    for (const [name, , body] of BUILTIN_TEMPLATES) {
+      const t = await db.row('SELECT * FROM offer_templates WHERE name = ? ORDER BY id LIMIT 1', [name]);
+      if (!t || String(t.body).includes('{{annexure}}')) continue;
+      await db.q('INSERT INTO offer_templates (name, match_keywords, body, is_default, active) VALUES (?,?,?,0,0)', [`${name} (old format)`, '', t.body]);
+      await db.q('UPDATE offer_templates SET body = ?, updated_at = NOW() WHERE id = ?', [body, t.id]);
+    }
+  }
   if ((await db.val('SELECT COUNT(*) FROM designations')) === 0) {
     const dept = await db.val("SELECT id FROM departments WHERE name LIKE '%Sales%' OR name LIKE '%Admission%' ORDER BY id LIMIT 1");
     const tpl = async (like) => db.val('SELECT id FROM offer_templates WHERE name LIKE ? ORDER BY id LIMIT 1', [like]);
