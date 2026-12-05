@@ -46,3 +46,11 @@ function setAll(v) {
     d.addEventListener('toggle', function () { saved[k] = d.open; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} });
   });
 })();
+
+// Bulk select inside any form.bulk-form: .sel checkboxes, .sel-all, .bulkbar shows with the count
+document.querySelectorAll('form.bulk-form').forEach(function (f) {
+  var bar = f.querySelector('.bulkbar'), n = f.querySelector('.sel-n'), all = f.querySelector('.sel-all');
+  function upd() { var k = f.querySelectorAll('.sel:checked').length; if (n) n.textContent = k; if (bar) bar.classList.toggle('on', k > 0); }
+  f.querySelectorAll('.sel').forEach(function (c) { c.addEventListener('change', upd); });
+  if (all) all.addEventListener('change', function () { f.querySelectorAll('.sel').forEach(function (c) { c.checked = all.checked; }); upd(); });
+});

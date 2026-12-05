@@ -115,10 +115,12 @@
     <div class="card">
       <div class="card-h"><h2>Offer letters</h2><% if (['selected','interview','shortlisted','offer_declined'].includes(c.status)) { %><a href="/offers/new?candidate=<%= c.id %>" class="btn btn-sm">+ Create offer</a><% } %></div>
       <% if (!offers.length) { %><p class="muted">No offers yet.</p><% } else { %>
-      <table class="t"><tr><th>Designation</th><th class="num">CTC</th><th>Joining</th><th>Status</th><th></th></tr>
-        <% offers.forEach(function (o) { %><tr><td><%= o.designation %></td><td class="num"><%= u.money(o.ctc_annual) %></td><td><%= u.fdate(o.joining_date) %></td><td><%- u.badge(o.status) %></td>
+      <form method="post" action="/offers/delete" class="bulk-form"><%- csrfField %><input type="hidden" name="back" value="/candidates/<%= c.id %>">
+      <div class="bulkbar"><b><span class="sel-n">0</span> selected</b><button class="btn btn-sm btn-light btn-del" data-confirm="Delete the selected offer letter(s)? This cannot be undone.">🗑 Delete</button></div>
+      <table class="t"><tr><th style="width:30px"><input type="checkbox" class="sel-all"></th><th>Designation</th><th class="num">CTC</th><th>Joining</th><th>Status</th><th></th></tr>
+        <% offers.forEach(function (o) { %><tr><td><input type="checkbox" name="ids" value="<%= o.id %>" class="sel"></td><td><%= o.designation %></td><td class="num"><%= u.money(o.ctc_annual) %></td><td><%= u.fdate(o.joining_date) %></td><td><%- u.badge(o.status) %></td>
           <td class="right"><a href="<%= o.status === 'draft' ? '/offers/' + o.id + '/edit' : '/offers/' + o.id %>" class="btn btn-sm btn-light">Open</a></td></tr><% }) %>
-      </table><% } %>
+      </table></form><% } %>
     </div>
   </div>
 

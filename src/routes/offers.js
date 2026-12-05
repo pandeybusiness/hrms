@@ -43,6 +43,34 @@ router.post('/offers/preview-email', ah(async (req, res) => {
   res.send(await mailer.previewPage({ to: cand.email, subject: mail.subject, html: mail.html, extra: `<h3 style="font-family:Arial">Offer letter (opens when the candidate clicks the button)</h3><div style="background:#fff;max-width:820px;margin:0 auto;padding:36px 44px;box-shadow:0 1px 4px #0002;font-family:Arial,sans-serif;font-size:14px;line-height:1.55">${letter}</div>` }));
 }));
 
+/** Delete one or more offers. Accepted offers that already created an employee are kept. */
+router.post('/offers/delete', ah(async (req, res) => {
+  const ids = [].concat(req.body.ids || []).map((x) => parseInt(x, 10)).filter(Boolean);
+  const back = /^\/(offers|candidates\/\d+)(\?[\w=&-]*)?$/.test(String(req.body.back || '')) ? req.body.back : '/offers';
+  if (!ids.length) { flash(req, 'error', 'Select at least one offer.'); return res.redirect(back); }
+  const offers = await db.q('SELECT o.*, (SELECT COUNT(*) FROM employees e WHERE e.offer_id = o.id) emp FROM offers o WHERE o.id IN (?)', [ids]);
+  let deleted = 0;
+  let kept = 0;
+  const cands = new Set();
+  for (const o of offers) {
+    if (o.status === 'accepted' && Number(o.emp) > 0) { kept++; continue; }
+    await db.q('DELETE FROM offers WHERE id = ?', [o.id]);
+    await svc.logActivity(o.candidate_id, req.session.user.id, `Offer letter deleted (${o.designation}, ${o.status})`);
+    cands.add(o.candidate_id);
+    deleted++;
+  }
+  // candidate status follows the offers that are left
+  for (const cid of cands) {
+    const c = await db.row('SELECT id, status FROM candidates WHERE id = ?', [cid]);
+    if (!c || !['offered', 'offer_accepted', 'offer_declined'].includes(c.status)) continue;
+    const left = await db.q('SELECT status FROM offers WHERE candidate_id = ?', [cid]);
+    const next = left.some((x) => x.status === 'accepted') ? 'offer_accepted' : left.some((x) => x.status === 'sent') ? 'offered' : 'selected';
+    if (next !== c.status) await db.update('candidates', { status: next }, cid);
+  }
+  flash(req, kept ? 'warning' : 'success', `${deleted} offer(s) deleted.${kept ? ` ${kept} accepted offer(s) kept because the employee record was already created from them.` : ''}`);
+  res.redirect(back);
+}));
+
 router.get('/offers/new', ah(async (req, res) => {
   const cand = await db.row('SELECT c.*, j.title job_title, j.department_id job_dept, j.location job_location FROM candidates c LEFT JOIN jobs j ON j.id = c.job_id WHERE c.id = ?', [req.query.candidate]);
   if (!cand) { flash(req, 'error', 'Select a candidate first.'); return res.redirect('/candidates'); }
