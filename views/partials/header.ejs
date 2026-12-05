@@ -78,7 +78,12 @@
       { href: '/me/leaves', label: 'My Leaves', icon: 'leave' }, { href: '/me/payslips', label: 'My Payslips', icon: 'rupee' });
   }
   mine.push({ href: '/profile', label: 'My Profile', icon: 'user' });
-  groups.push({ key: 'me', h: 'My Space', icon: 'user', items: mine });
+  if (isStaff) {
+    // staff: personal links live in the profile menu (top right); the group still drives the sub-tabs row on those pages
+    groups.push({ key: 'me', h: 'My Space', icon: 'user', items: mine, hidden: true });
+  } else {
+    mine.forEach(function (n) { groups.push({ items: [n] }); });
+  }
   groups.forEach(function (g) {
     g.active = g.items.some(function (i) { return isActive(i.href); }) || (g.also || []).some(isActive);
     g.badge = g.items.reduce(function (t, n) { return t + (Number(n.badge) || 0); }, 0);
@@ -93,8 +98,11 @@
       <span class="brand-tag">HR Portal</span>
     </a>
     <nav class="side-cats">
-      <% groups.forEach(function (g) { const first = g.items[0]; %>
-        <a href="<%= first.href %>" class="<%= g.active ? 'active' : '' %>"><%- ic(g.h ? g.icon : first.icon) %><span><%= g.h || first.label %></span><% if (g.badge) { %><span class="nav-badge"><%= g.badge %></span><% } %></a>
+      <% groups.forEach(function (g) { if (g.hidden) return; const first = g.items[0]; const open = g === cur; %>
+        <a href="<%= first.href %>" class="<%= g.active ? 'active' : '' %><%= open ? ' open' : '' %>"><%- ic(g.h ? g.icon : first.icon) %><span><%= g.h || first.label %></span><% if (g.badge && !open) { %><span class="nav-badge"><%= g.badge %></span><% } %><% if (g.h && g.items.length > 1) { %><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="<%= open ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6' %>"/></svg><% } %></a>
+        <% if (open) { %><div class="side-sub">
+          <% g.items.forEach(function (n) { %><a href="<%= n.href %>" class="<%= isActive(n.href) || (n.href === '/candidates' && isActive('/bulk')) ? 'on' : '' %>"<%- n.target ? ' target="_blank" rel="noopener"' : '' %>><span><%= n.label %></span><% if (n.badge) { %><span class="nav-badge"><%= n.badge %></span><% } %></a><% }) %>
+        </div><% } %>
       <% }) %>
     </nav>
     <div class="side-foot">Learn · Grow · Succeed</div>
@@ -108,11 +116,21 @@
       <% if (user.role === 'admin') { %><nav class="tb-links">
         <a href="/settings" class="<%= isActive('/settings') || isActive('/audit-log') ? 'on' : '' %>"><%- ic('settings') %><span>Settings</span></a>
       </nav><% } %>
-      <div class="user-menu">
-        <span class="avatar"><%= (user.name || '?').split(' ').map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() %></span>
-        <div class="who"><strong><%= user.name %></strong><small><%= user.role === 'admin' ? 'Administrator' : user.role === 'hr' ? 'HR' : 'Employee' %></small></div>
-        <a href="/logout" class="icon-btn" title="Logout"><%- ic('logout') %></a>
-      </div>
+      <details class="user-menu" id="userMenu">
+        <summary>
+          <span class="avatar"><%= (user.name || '?').split(' ').map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() %></span>
+          <span class="who"><strong><%= user.name %></strong><small><%= user.role === 'admin' ? 'Administrator' : user.role === 'hr' ? 'HR' : 'Employee' %></small></span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </summary>
+        <div class="um-pop">
+          <div class="um-head"><strong><%= user.name %></strong><small><%= user.email || '' %></small></div>
+          <% mine.forEach(function (n) { %><a href="<%= n.href %>" class="<%= isActive(n.href) ? 'on' : '' %>"><%- ic(n.icon) %><span><%= n.label %></span></a><% }) %>
+          <% if (user.role === 'admin') { %><a href="/settings"><%- ic('settings') %><span>Settings</span></a><% } %>
+          <div class="um-sep"></div>
+          <a href="/logout" class="um-out"><%- ic('logout') %><span>Logout</span></a>
+        </div>
+      </details>
+      <script>document.addEventListener('click',function(e){var m=document.getElementById('userMenu');if(m&&m.open&&!m.contains(e.target))m.open=false;});</script>
     </header>
     <% if (cur) { %><nav class="subnav">
       <% cur.items.forEach(function (n) { %><a href="<%= n.href %>" class="<%= isActive(n.href) || (n.href === '/candidates' && isActive('/bulk')) ? 'on' : '' %>"<%- n.target ? ' target="_blank" rel="noopener"' : '' %>><%- ic(n.icon) %><span><%= n.label %></span><% if (n.badge) { %><span class="nav-badge"><%= n.badge %></span><% } %></a><% }) %>
