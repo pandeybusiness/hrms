@@ -1,34 +1,29 @@
 <%- include('partials/header') %>
-<p class="muted">The designation list used in offer letters, Bulk Add and employee profiles. The <b>letter template</b> set here is used for offer letters of that designation, and the department is filled in automatically.</p>
-<div class="grid g-side">
-  <div class="card table-wrap">
-    <table class="t">
-      <tr><th>Designation</th><th>Department</th><th>Offer letter template</th><th class="num">Employees</th><th></th></tr>
-      <% designations.forEach(function (g) { %><tr class="<%= g.active ? '' : 'muted' %>">
-        <td colspan="3">
-          <form method="post" action="/designations" class="inline-form"><%- csrfField %><input type="hidden" name="id" value="<%= g.id %>">
-            <div class="f"><input type="text" name="name" value="<%= g.name %>" required></div>
-            <div class="f"><select name="department_id"><option value="">— Department —</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= g.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
-            <div class="f"><select name="template_id"><option value="">Auto (keywords / default)</option><% templates.forEach(function (t) { %><option value="<%= t.id %>" <%= g.template_id == t.id ? 'selected' : '' %>><%= t.name %></option><% }) %></select></div>
-            <button class="btn btn-sm btn-light">Save</button>
-            <% if (!g.active) { %><span class="badge badge-gray">Inactive</span><% } %>
-          </form>
-        </td>
-        <td class="num"><a href="/employees?q=<%= encodeURIComponent(g.name) %>"><%= g.emps %></a></td>
-        <td class="right nowrap">
-          <form method="post" action="/designations" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= g.id %>"><button class="btn btn-sm btn-light" name="action" value="toggle"><%= g.active ? 'Disable' : 'Enable' %></button></form>
-          <form method="post" action="/designations" class="inline" data-confirm="Delete this designation?"><%- csrfField %><input type="hidden" name="id" value="<%= g.id %>"><button class="btn btn-sm btn-light" name="action" value="delete">Delete</button></form>
-        </td>
-      </tr><% }) %>
-    </table>
-  </div>
-  <form method="post" action="/designations" class="card">
-    <%- csrfField %>
-    <h2>Add designation</h2>
-    <div class="f"><label>Name</label><input type="text" name="name" required placeholder="e.g. TL (Team Leader)"></div>
-    <div class="f"><label>Department</label><select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= /sales|admission/i.test(d.name) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
-    <div class="f"><label>Offer letter template</label><select name="template_id"><option value="">Auto (keywords / default)</option><% templates.forEach(function (t) { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></div>
-    <button class="btn">Add</button>
-  </form>
+<p class="muted small mt0">Used in offer letters, Bulk Add and employee profiles. The <b>letter template</b> set here is used for that designation's offer letters; the department is filled in automatically.</p>
+
+<form method="post" action="/designations" class="card add-bar">
+  <%- csrfField %>
+  <b class="add-bar-t">Add designation</b>
+  <input type="text" name="name" required placeholder="e.g. TL (Team Leader)">
+  <select name="department_id"><option value="">Department</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= /sales|admission/i.test(d.name) ? 'selected' : '' %>><%= d.name %></option><% }) %></select>
+  <select name="template_id"><option value="">Letter template: Auto</option><% templates.forEach(function (t) { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select>
+  <button class="btn btn-sm">+ Add</button>
+</form>
+
+<div class="card table-wrap" style="padding:0">
+  <table class="t t-edit">
+    <tr><th style="width:26%">Designation</th><th style="width:18%">Department</th><th>Offer letter template</th><th class="num" style="width:90px">Employees</th><th style="width:210px"></th></tr>
+    <% designations.forEach(function (g) { const fid = 'dg' + g.id; %><tr class="<%= g.active ? '' : 'row-off' %>">
+      <td><input form="<%= fid %>" type="text" name="name" value="<%= g.name %>" required><% if (!g.active) { %> <span class="badge badge-gray">Inactive</span><% } %></td>
+      <td><select form="<%= fid %>" name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= g.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></td>
+      <td><select form="<%= fid %>" name="template_id"><option value="">Auto (keywords / default)</option><% templates.forEach(function (t) { %><option value="<%= t.id %>" <%= g.template_id == t.id ? 'selected' : '' %>><%= t.name %></option><% }) %></select></td>
+      <td class="num"><a href="/employees?q=<%= encodeURIComponent(g.name) %>&status=all"><%= g.emps %></a></td>
+      <td class="right nowrap">
+        <form id="<%= fid %>" method="post" action="/designations" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= g.id %>"><button class="btn btn-sm">Save</button></form>
+        <form method="post" action="/designations" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= g.id %>"><button class="btn btn-sm btn-light" name="action" value="toggle"><%= g.active ? 'Disable' : 'Enable' %></button></form>
+        <form method="post" action="/designations" class="inline" data-confirm="Delete this designation?"><%- csrfField %><input type="hidden" name="id" value="<%= g.id %>"><button class="btn btn-sm btn-light btn-del" name="action" value="delete">Delete</button></form>
+      </td>
+    </tr><% }) %>
+  </table>
 </div>
 <%- include('partials/footer') %>

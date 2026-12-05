@@ -6,7 +6,7 @@
 <title><%= title ? title + ' · ' : '' %><%= s.company_name %> HR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
 <link rel="icon" href="/app-icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#12295c">
@@ -69,8 +69,7 @@
     att.push({ href: '/install', label: 'Mobile App', icon: 'phone', target: '_blank' });
     groups.push({ key: 'attendance', h: 'Attendance & Leave', items: att });
     groups.push({ key: 'payroll', h: 'Payroll', items: [{ href: '/payroll', label: 'Payroll Runs', icon: 'rupee' }] });
-    const adm = [{ href: '/email-log', label: 'Email Log', icon: 'mail' }];
-    if (user.role === 'admin') adm.unshift({ href: '/settings', label: 'Settings', icon: 'settings' }, { href: '/users', label: 'Users & Roles', icon: 'shield' });
+    const adm = user.role === 'admin' ? [{ href: '/users', label: 'Users & Roles', icon: 'shield' }] : [{ href: '/email-log', label: 'Email Log', icon: 'mail' }];
     groups.push({ key: 'admin', h: 'Administration', items: adm });
   } else {
     groups.push({ items: [{ href: '/', label: 'Dashboard', icon: 'home' }] });
@@ -110,6 +109,10 @@
       <button class="menu-btn" aria-label="Menu" onclick="document.getElementById('sidebar').classList.toggle('open')"><%- ic('menu') %></button>
       <div class="tb-title"><h1><%= title %></h1><small><%= today %></small></div>
       <% if (isStaff) { %><form action="/employees" method="get" class="tb-search"><%- ic('search') %><input type="search" name="q" placeholder="Search employee…" autocomplete="off"><input type="hidden" name="status" value="all"></form><% } %>
+      <% if (user.role === 'admin') { %><nav class="tb-links">
+        <a href="/settings" class="<%= isActive('/settings') ? 'on' : '' %>"><%- ic('settings') %><span>Settings</span></a>
+        <a href="/email-log" class="<%= isActive('/email-log') ? 'on' : '' %>"><%- ic('mail') %><span>Email Log</span></a>
+      </nav><% } %>
       <div class="user-menu">
         <span class="avatar"><%= (user.name || '?').split(' ').map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() %></span>
         <div class="who"><strong><%= user.name %></strong><small><%= user.role === 'admin' ? 'Administrator' : user.role === 'hr' ? 'HR' : 'Employee' %></small></div>

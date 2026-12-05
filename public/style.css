@@ -369,3 +369,61 @@ body.public{background:#f5f7fb}
 .auth{align-items:stretch}
 .empty{padding:46px 20px;color:var(--mut);font-size:13.5px}
 .empty::before{content:"";display:block;width:64px;height:64px;margin:0 auto 14px;border-radius:50%;background:#eef4fc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b74de' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E") center/28px no-repeat}
+
+/* ===== compact density (fit more on one screen) ===== */
+body{font-size:13px;line-height:1.45}
+h2{font-size:15px;margin-bottom:10px}h3{font-size:13.5px}
+.small{font-size:11.5px}
+.content{padding:16px 20px}
+.topbar{padding:8px 20px;min-height:54px}
+.topbar h1{font-size:16px}.tb-title small{font-size:11px}
+.avatar{width:30px;height:30px;font-size:11px}.who strong{font-size:12.5px}.who small{font-size:10.5px}
+.icon-btn{width:30px;height:30px;border-radius:8px}.icon-btn .i{width:16px;height:16px}
+.tb-search{width:240px}.tb-search input[type=search]{padding:6px 10px 6px 32px;font-size:12.5px}
+.tb-links{display:flex;gap:4px;margin-right:6px}
+.tb-links a{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;color:#475569;font-weight:500;font-size:12.5px}
+.tb-links a .i{width:16px;height:16px;color:#94a3b8}
+.tb-links a:hover{background:#f3f6fa;color:var(--navy);text-decoration:none}
+.tb-links a.on{background:#e9f2fd;color:var(--navy)}.tb-links a.on .i{color:var(--pri)}
+@media(max-width:1100px){.tb-links span{display:none}}
+.sidebar{width:228px}
+.brand{padding:14px 18px 12px}.brand img{max-width:168px;max-height:48px}.brand-tag{font-size:9.5px}
+.sidebar nav{padding:6px 10px 14px}
+.sidebar nav a{padding:6px 10px;font-size:12.5px;gap:10px;border-radius:7px}
+.sidebar nav a .i{width:16px;height:16px}
+.nav-g summary{padding:12px 10px 4px;font-size:9.5px}
+.side-foot{font-size:9.5px;padding:10px 18px 12px}
+.card{padding:14px 16px;border-radius:12px;margin-bottom:14px}
+.card-h{margin-bottom:10px}
+.grid{gap:14px}
+label{font-size:11.5px;margin-bottom:3px}
+.f{margin-bottom:10px}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=datetime-local],input[type=month],input[type=time],input[type=tel],input[type=url],input[type=search],select,textarea{padding:6px 9px;font-size:12.5px;border-radius:7px}
+textarea{min-height:70px}
+.btn{padding:6px 12px;font-size:12.5px;border-radius:7px}
+.btn-sm{padding:3px 9px;font-size:11.5px;border-radius:6px}
+.t th{padding:7px 10px;font-size:10.5px}
+.t td{padding:7px 10px}
+.t input,.t select{padding:4px 7px;font-size:12px}
+.badge{font-size:10.5px;padding:1px 7px}
+.alert{padding:8px 12px;font-size:12.5px;margin-bottom:10px}
+.tabs{margin-bottom:12px}.tabs a{padding:7px 11px;font-size:12.5px}
+.pills a{padding:3px 10px;font-size:11.5px}
+.stat{padding:12px 14px}.stat .n{font-size:21px}
+.welcome{margin-bottom:14px}.welcome h2{font-size:18px}
+.kpis{gap:12px;margin-bottom:14px}.kpi{padding:12px 14px;border-radius:12px}.kpi b{font-size:24px}.kpi-l{font-size:10px}.kpi-s{font-size:11px}
+.dash{grid-template-columns:minmax(0,1fr) 290px;gap:14px}
+.hf-row{padding:2px 6px}.hf-bar{height:8px}
+.mini{padding:7px 4px}.mini-date{width:38px;height:40px}.mini-av{width:30px;height:30px;font-size:11px}
+.todo-i{padding:10px 0}.todo-ic{width:32px;height:32px}.todo-t b{font-size:14px}
+.stagebar{gap:6px;margin-bottom:12px}.stage{padding:7px 10px}.stage .sn{font-size:18px}.stage .sl{font-size:12px}.stage .sh{font-size:10.5px}
+.paper{padding:34px 42px}
+/* edit tables (one line per row) */
+.t-edit td{vertical-align:middle}
+.t-edit input[type=text],.t-edit select{width:100%}
+.t-edit .inline{display:inline-block}
+.row-off td{opacity:.55}
+.btn-del:hover{color:var(--red);border-color:#fecaca;background:#fff5f5}
+.add-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px}
+.add-bar input[type=text]{flex:1.3;min-width:180px}.add-bar select{flex:1;min-width:150px;width:auto}
+.add-bar-t{color:var(--navy);margin-right:4px;white-space:nowrap}
