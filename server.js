@@ -16,6 +16,7 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '7d' }));
+app.locals.assetV = require('crypto').createHash('md5').update(require('fs').readFileSync(path.join(__dirname, 'public', 'style.css'))).digest('hex').slice(0, 8);
 app.get('/healthz', (req, res) => res.json({ ok: true, db: dbReady, error: dbError }));
 
 /* ---------- Database readiness (keeps the app up and shows a clear error if MySQL is unreachable) ---------- */

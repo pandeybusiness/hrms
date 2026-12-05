@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Payslip <%= u.monthLabel(p.month) %> – <%= p.full_name %></title><link rel="stylesheet" href="/style.css?v=1"></head>
+<title>Payslip <%= u.monthLabel(p.month) %> – <%= p.full_name %></title><link rel="stylesheet" href="/style.css?v=<%= locals.assetV || 7 %>"></head>
 <body class="public">
 <div class="pub-main">
   <div class="no-print toolbar"><a href="javascript:history.back()" class="btn btn-light">← Back</a><span class="grow"></span><button class="btn" onclick="window.print()">🖨 Print / Save as PDF</button></div>
