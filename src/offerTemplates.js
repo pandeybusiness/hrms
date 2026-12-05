@@ -9,8 +9,6 @@ const LI = 'style="margin:0 0 9px;text-align:justify"';
 const term = (title, html) => `<li ${LI}><b>${title}:</b> ${html}</li>`;
 const bullets = (items) => `<ul style="margin:4px 0 0 16px;padding:0">${items.map((i) => `<li style="margin:0 0 2px">${i}</li>`).join('')}</ul>`;
 
-const OJT_ROW = (a, b) => `<tr><td style="border:1px solid #9aa9bd;padding:5px 9px;width:30%">${a}</td><td style="border:1px solid #9aa9bd;padding:5px 9px">${b}</td></tr>`;
-const OJT_TH = `style="background:#eef3fa;color:${NAVY};text-align:left;border:1px solid #9aa9bd;padding:5px 9px"`;
 
 /** Common letter: role-specific terms are inserted after "Probation". */
 const letter = (intro, roleTerms) => `{{letterhead}}
@@ -40,8 +38,7 @@ ${term('Acceptance', 'Please accept this offer on or before <b>{{expiry_date}}</
 
 const introStd = 'With reference to your application and the subsequent discussions and interviews you had with us, we are pleased to offer you the position of <b>{{designation}}</b> in the <b>{{department}}</b> department with <b>{{company_name}}</b>, as per the details mentioned below:';
 
-const STANDARD = letter(introStd, `${term('On-the-Job Training (OJT)', 'You will undergo an initial <b>20-day OJT period</b> from your date of joining. During this period you are expected to achieve a target of <b>either 2 admissions or ₹2,00,000 in revenue</b>. Your performance during OJT will be reviewed by the management.')}
-${term('Roles &amp; Responsibilities', `You will be responsible for:${bullets([
+const STANDARD = letter(introStd, `${term('Roles &amp; Responsibilities', `You will be responsible for:${bullets([
   'Handling prospective student enquiries and admissions.',
   'Counselling students regarding online UG and PG programmes.',
   'Achieving the assigned monthly admission and revenue targets.',
@@ -49,13 +46,7 @@ ${term('Roles &amp; Responsibilities', `You will be responsible for:${bullets([
   'Ensuring professional communication with students and following the reporting structure.',
 ])}`)}`);
 
-const ATL = letter(introStd, `${term('On-the-Job Training (OJT)', `You will undergo an initial <b>20-day OJT period</b> from your date of joining, with the following targets:
-<table style="border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0 2px">
-<tr><th ${OJT_TH}>OJT Target</th><th ${OJT_TH}>Required Performance</th></tr>
-${OJT_ROW('Individual Target', '2 admissions OR ₹2,00,000 individual revenue within the OJT period.')}
-${OJT_ROW('Team Target', '10 admissions OR ₹10,00,000 total team revenue within the OJT period.')}
-</table>`)}
-${term('Roles &amp; Responsibilities', `You will be responsible for:${bullets([
+const ATL = letter(introStd, `${term('Roles &amp; Responsibilities', `You will be responsible for:${bullets([
   'Guiding, supporting and monitoring the performance of the assigned counsellors.',
   "Achieving your individual admission / revenue target and the team's collective target.",
   'Monitoring daily calls, follow-ups, lead management and CRM hygiene.',
@@ -75,7 +66,7 @@ const SALES_MANAGER = letter(introStd, `${term('Roles &amp; Responsibilities', `
 const BUILTIN_TEMPLATES = [
   ['Sales Manager', 'sales manager, manager', SALES_MANAGER, 0],
   ['Assistant Team Leader (ATL)', 'atl, assistant team lead, team leader, team lead', ATL, 0],
-  ['Academic Counsellor / Standard (with OJT)', 'counsellor, counselor, academic, executive', STANDARD, 1],
+  ['Academic Counsellor / Standard', 'counsellor, counselor, academic, executive', STANDARD, 1],
 ];
 
 const PLACEHOLDERS = [

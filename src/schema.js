@@ -375,9 +375,9 @@ const DEFAULT_SETTINGS = {
   unmarked_absent: '1',
   // leave approval: 'manager_hr' (reporting manager, then HR) or 'hr'
   leave_approval: 'manager_hr',
-  // CTC structure: employer PF + gratuity are part of CTC (shown as Retirals in the offer annexure)
-  ctc_include_pf: '1',
-  gratuity_pct: '4.81',
+  // CTC structure: optionally include employer PF + gratuity in CTC (Retirals in the offer annexure) – off by default
+  ctc_include_pf: '0',
+  gratuity_pct: '0',
 };
 
 /** Columns added after v1 (added only if missing, so it's safe on every start). */
@@ -448,6 +448,16 @@ async function migrate() {
   }
   // OJT team target is now written in the template itself (no separate field)
   await db.q("UPDATE offer_templates SET body = REPLACE(body, '{{ojt_team_target}}', '10 admissions OR ₹10,00,000 total team revenue') WHERE body LIKE '%{{ojt_team_target}}%'");
+  // v3: no OJT point in offer letters; CTC break-up without PF / gratuity (Retirals) section
+  if ((await db.val("SELECT v FROM settings WHERE k = 'offer_v3_done'")) !== '1') {
+    await db.q("UPDATE offer_templates SET name = 'Academic Counsellor / Standard' WHERE name = 'Academic Counsellor / Standard (with OJT)'");
+    await db.q("UPDATE settings SET v = '0' WHERE k IN ('ctc_include_pf', 'gratuity_pct')");
+    await db.q("INSERT INTO settings (k, v) VALUES ('offer_v3_done', '1') ON DUPLICATE KEY UPDATE v = '1'");
+  }
+  for (const t of await db.q("SELECT id, body FROM offer_templates WHERE body LIKE '%On-the-Job Training (OJT)%' AND body LIKE '%{{annexure}}%'")) {
+    const body = String(t.body).replace(/<li[^>]*><b>On-the-Job Training \(OJT\):<\/b>[\s\S]*?<\/li>\s*/g, '');
+    if (body !== t.body) await db.q('UPDATE offer_templates SET body = ?, updated_at = NOW() WHERE id = ?', [body, t.id]);
+  }
   // Offer letter format v2 (numbered terms + Annexure-I CTC break-up): upgrade the built-in templates once.
   // The previous text is kept as an inactive "(old format)" copy so nothing edited by HR is lost.
   {

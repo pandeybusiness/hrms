@@ -130,8 +130,8 @@ ${row('Gross: Sub Total (A)', n0(sp.gross), n0(grossAnnual), true)}
 ${sp.pf_er ? row('Employer PF Contribution', n0(sp.pf_er), n0(sp.pf_er * 12)) : ''}
 ${sp.gratuity ? row('Gratuity', n0(sp.gratuity), n0(sp.gratuity * 12)) : ''}
 ${sp.retirals ? row('Retiral Benefits: Sub Total (B)', n0(sp.retirals), n0(retAnnual), true) : ''}
-${sp.incentive ? row('Incentive / Variable Pay (C)', '-', n0(sp.incentive), true) : ''}
-${row(`CTC (A${sp.retirals ? ' + B' : ''}${sp.incentive ? ' + C' : ''})`, n0(sp.fixed_monthly), n0(sp.ctc), true)}
+${sp.incentive ? row(`Incentive / Variable Pay (${sp.retirals ? 'C' : 'B'})`, '-', n0(sp.incentive), true) : ''}
+${row(`CTC (A${sp.retirals ? ' + B' : ''}${sp.incentive ? (sp.retirals ? ' + C' : ' + B') : ''})`, n0(sp.fixed_monthly), n0(sp.ctc), true)}
 </table>`;
 }
 
