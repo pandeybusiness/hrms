@@ -57,6 +57,13 @@ router.get('/manifest.webmanifest', (req, res) => {
 
 /* ---------------- Careers (public job board + apply) ---------------- */
 
+// Built-in careers page is off by default (applications come from the company website via the API)
+router.use('/careers', (req, res, next) => {
+  if (res.locals.s.careers_page_enabled === '1') return next();
+  if (res.locals.s.company_website) return res.redirect(res.locals.s.company_website);
+  res.status(404).render('public/message', { title: 'Careers', heading: 'Careers', text: 'Please visit our website to see open positions.' });
+});
+
 router.get('/careers', ah(async (req, res) => {
   const jobs = await db.q(
     `SELECT j.*, d.name dept FROM jobs j LEFT JOIN departments d ON d.id = j.department_id WHERE j.status = 'open' ORDER BY j.created_at DESC`

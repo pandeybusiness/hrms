@@ -22,15 +22,18 @@ const TABS = {
   employee_id: ['emp_prefix', 'emp_padding', 'emp_next_seq'],
   email: ['smtp_provider', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'mail_from_email', 'mail_from_name'],
   offer: ['company_tagline', 'signatory_name', 'signatory_designation', 'default_work_location', 'employment_type_text', 'working_days_text', 'working_hours_text', 'offer_validity_days'],
+  api: ['website_api_origin', 'careers_page_enabled'],
   payroll: ['salary_basic_pct', 'salary_hra_pct', 'salary_conveyance', 'salary_medical', 'pf_rate', 'pf_wage_cap', 'esi_emp_rate', 'esi_er_rate', 'esi_limit', 'pt_amount', 'pt_threshold'],
 };
 
 router.get('/settings', adminOnly, ah(async (req, res) => {
-  const tab = ['general', 'employee_id', 'email', 'payroll', 'offer', 'templates'].includes(req.query.tab) ? req.query.tab : 'general';
+  const tab = ['general', 'employee_id', 'email', 'payroll', 'offer', 'templates', 'api'].includes(req.query.tab) ? req.query.tab : 'general';
+  if (tab === 'api' && !(await settings.get('website_api_key'))) await settings.set('website_api_key', U.token(20));
   const templates = {};
   for (const k of Object.keys(mailer.TEMPLATES)) templates[k] = { ...(await mailer.getTemplate(k)), label: mailer.TEMPLATES[k].label };
   const offerTpls = tab === 'offer' ? await db.q('SELECT * FROM offer_templates ORDER BY is_default DESC, active DESC, name') : [];
-  res.render('settings', { title: 'Settings', tab, MAIL_PROVIDERS, templates, offerTpls, previewCode: await svc.previewEmpCode() });
+  const jobs = tab === 'api' ? await db.q("SELECT id, title FROM jobs WHERE status = 'open' ORDER BY title") : [];
+  res.render('settings', { title: 'Settings', tab, MAIL_PROVIDERS, templates, offerTpls, jobs, apiBase: svc.baseUrl(req), previewCode: await svc.previewEmpCode() });
 }));
 
 router.post('/settings', adminOnly, ah(async (req, res) => {
@@ -42,6 +45,8 @@ router.post('/settings', adminOnly, ah(async (req, res) => {
       // Duplicates are skipped automatically when generating, so any start number is safe
       if (k === 'emp_next_seq') v = String(Math.max(1, parseInt(v, 10) || 1));
       if (k === 'emp_padding') v = String(Math.min(8, Math.max(1, parseInt(v, 10) || 4)));
+      if (k === 'careers_page_enabled') v = b[k] ? '1' : '0';
+      if (k === 'website_api_origin') v = v.replace(/\/+$/, '');
       await settings.set(k, v);
     }
     if (tab === 'email') {
@@ -249,6 +254,28 @@ router.post('/users', adminOnly, ah(async (req, res) => {
 }));
 
 /* ================= EMAIL LOG ================= */
+
+router.post('/settings/api-key', adminOnly, ah(async (req, res) => {
+  await settings.set('website_api_key', U.token(20));
+  flash(req, 'success', 'New API key generated. Update it on your website.');
+  res.redirect('/settings?tab=api');
+}));
+
+/* Audit log: who did what (candidate / hiring activity) + every email sent */
+router.get('/audit-log', adminOnly, ah(async (req, res) => {
+  const view = req.query.view === 'emails' ? 'emails' : 'activity';
+  const q = U.str(req.query.q, 100);
+  const like = `%${q}%`;
+  let rows;
+  if (view === 'emails') {
+    rows = await db.q(`SELECT id, to_email, subject, template, status, error, created_at, body IS NOT NULL has_body FROM email_log
+      ${q ? 'WHERE to_email LIKE ? OR subject LIKE ?' : ''} ORDER BY id DESC LIMIT 300`, q ? [like, like] : []);
+  } else {
+    rows = await db.q(`SELECT a.*, c.name cand_name, u.name user_name FROM candidate_activity a LEFT JOIN candidates c ON c.id = a.candidate_id LEFT JOIN users u ON u.id = a.user_id
+      ${q ? 'WHERE a.action LIKE ? OR c.name LIKE ? OR u.name LIKE ?' : ''} ORDER BY a.id DESC LIMIT 300`, q ? [like, like, like] : []);
+  }
+  res.render('audit_log', { title: 'Settings', tab: 'audit', view, rows, q });
+}));
 
 router.get('/email-log', ah(async (req, res) => {
   const logs = await db.q('SELECT id, to_email, subject, template, status, error, created_at, body IS NOT NULL has_body FROM email_log ORDER BY id DESC LIMIT 300');

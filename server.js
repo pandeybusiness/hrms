@@ -57,6 +57,9 @@ app.use(async (req, res, next) => {
   next();
 });
 
+// Public website API (own CORS + API key auth; no session / CSRF)
+app.use('/api/v1', require('./src/routes/api'));
+
 app.use(
   session({
     name: 'hrms.sid',

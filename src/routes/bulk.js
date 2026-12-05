@@ -1,86 +1,78 @@
 'use strict';
-// Bulk add: paste rows from Excel / Google Sheets (or a CSV) → preview → create offer letters or employees in one go.
+// Bulk add candidates: paste rows from Excel / Google Sheets (or a CSV) → preview → candidates created
+// (status Applied or Shortlisted) so HR can shortlist / schedule interviews from the Candidates list.
 const router = require('express').Router();
 const db = require('../db');
 const U = require('../util');
-const settings = require('../settings');
 const svc = require('../services');
 const { ah, flash } = require('../middleware');
 
 const FIELDS = {
-  name: ['employee name', 'candidate name', 'full name', 'name'],
-  designation: ['designation', 'role', 'position', 'job title', 'post'],
+  name: ['candidate name', 'full name', 'name'],
   email: ['email', 'e-mail', 'mail'],
   phone: ['phone', 'mobile', 'contact', 'number'],
-  salary: ['salary', 'ctc', 'package', 'pay'],
-  doj: ['date of joining', 'joining', 'doj', 'date'],
-  address: ['address', 'city', 'location'],
-  department: ['department', 'dept', 'team'],
+  position: ['position', 'designation', 'role', 'job', 'post', 'profile'],
+  location: ['location', 'city', 'address'],
+  experience: ['experience', 'exp'],
+  current_ctc: ['current ctc', 'current salary', 'ctc'],
+  expected_ctc: ['expected ctc', 'expected salary', 'expected'],
+  notice: ['notice'],
+  source: ['source'],
 };
 // Column order used when the pasted data has no header row
-const DEFAULT_ORDER = ['name', 'designation', 'email', 'salary', 'doj', 'phone', 'address', 'department'];
+const DEFAULT_ORDER = ['name', 'email', 'phone', 'position', 'location', 'experience', 'expected_ctc', 'source'];
 
 function headerMap(row) {
   const map = {};
-  const cells = row.map((c) => c.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim());
-  for (const [field, words] of Object.entries(FIELDS)) {
-    const idx = cells.findIndex((c, i) => !Object.values(map).includes(i) && words.some((w) => c.includes(w)));
+  const cells = row.map((c) => String(c).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim());
+  // more specific fields first so "expected ctc" is not taken by "ctc"
+  for (const field of ['expected_ctc', 'current_ctc', 'name', 'email', 'phone', 'position', 'location', 'experience', 'notice', 'source']) {
+    const idx = cells.findIndex((c, i) => !Object.values(map).includes(i) && FIELDS[field].some((w) => c.includes(w)));
     if (idx >= 0) map[field] = idx;
   }
   return map;
 }
 
-/** Parse + validate pasted text. Returns { rows, hasHeader }. */
+const lakh = (v) => {
+  const n = U.parseAmount(v);
+  if (!n) return null;
+  return n < 100 ? n * 100000 : n; // "3.5" → 3.5 lakh
+};
+
 async function analyse(text, opts) {
   const table = U.parseTable(text);
   if (!table.length) return { rows: [], hasHeader: false };
   let map = headerMap(table[0]);
   const hasHeader = map.name !== undefined && Object.keys(map).length >= 2 && !U.isEmail(table[0][map.email]);
-  if (!hasHeader) {
-    map = {};
-    DEFAULT_ORDER.forEach((f, i) => { map[f] = i; });
-  }
+  if (!hasHeader) { map = {}; DEFAULT_ORDER.forEach((f, i) => { map[f] = i; }); }
   const data = hasHeader ? table.slice(1) : table;
-  const templates = await svc.offerTemplates();
-  const departments = await db.q('SELECT id, name FROM departments');
-  const desigs = await svc.designationList();
+  const jobs = await db.q("SELECT id, title FROM jobs ORDER BY status = 'open' DESC, id DESC");
   const seen = new Set();
   const rows = [];
   for (const cells of data) {
     const get = (f) => (map[f] !== undefined ? String(cells[map[f]] ?? '').trim() : '');
     const r = {
-      name: get('name'), designation: get('designation'), email: get('email').toLowerCase(), phone: get('phone'),
-      salaryRaw: get('salary'), dojRaw: get('doj'), address: get('address'), deptRaw: get('department'), errors: [], warnings: [],
+      name: get('name'), email: get('email').toLowerCase(), phone: get('phone'), position: get('position'), location: get('location'),
+      experience: U.numOrNull(String(get('experience')).replace(/[^0-9.]/g, '')), current_ctc: lakh(get('current_ctc')), expected_ctc: lakh(get('expected_ctc')),
+      notice: get('notice'), source: get('source') || opts.source, errors: [], warnings: [],
     };
-    if (!r.name && !r.email && !r.designation) continue;
-    const amt = U.parseAmount(r.salaryRaw);
-    r.ctc_annual = amt ? U.round2(opts.salary_type === 'annual' ? amt : amt * 12) : 0;
-    r.doj = U.parseAnyDate(r.dojRaw);
-    const dept = r.deptRaw ? departments.find((d) => d.name.toLowerCase() === r.deptRaw.toLowerCase()) : null;
-    const g = desigs.find((x) => svc.normName(x.name) === svc.normName(r.designation));
-    if (g) r.designation = g.name; // use the exact name from the Designations list
-    r.department_id = dept ? dept.id : (g && g.department_id) || opts.department_id || null;
-    r.template = templates.length ? svc.matchTemplate(templates, r.designation, desigs) : null;
-    if (!g && r.designation) r.warnings.push('Designation not in Designations list');
-
+    if (!r.name && !r.email && !r.phone) continue;
+    let job = opts.job_id ? jobs.find((j) => j.id === opts.job_id) : null;
+    if (!job && r.position) job = jobs.find((j) => svc.normName(j.title) === svc.normName(r.position));
+    r.job = job || null;
+    if (!r.job && r.position) r.warnings.push('Position not in Job Openings – saved as note');
     if (!r.name) r.errors.push('Name missing');
-    if (!r.designation) r.errors.push('Designation missing');
-    if (!r.ctc_annual) r.errors.push('Salary missing / invalid');
-    if (!r.doj) r.errors.push(r.dojRaw ? `Unreadable date "${r.dojRaw}"` : 'Date of joining missing');
+    if (!r.email && !r.phone) r.errors.push('Email or phone required');
     if (r.email && !U.isEmail(r.email)) r.errors.push('Invalid email');
-    if (!r.email) {
-      if (opts.mode === 'offer') r.errors.push('Email required to send an offer letter');
-      else r.warnings.push('No email – onboarding link cannot be sent');
-    }
-    if (r.email) {
-      if (seen.has(r.email)) r.errors.push('Duplicate email in this list');
-      seen.add(r.email);
-      const emp = await db.row("SELECT emp_code FROM employees WHERE (personal_email = ? OR email = ?) AND status <> 'exited'", [r.email, r.email]);
-      if (emp) r.errors.push(`Already an employee (${emp.emp_code})`);
-      else if (opts.mode === 'offer') {
-        const off = await db.row("SELECT o.id FROM offers o JOIN candidates c ON c.id = o.candidate_id WHERE c.email = ? AND o.status IN ('draft','sent')", [r.email]);
-        if (off) r.errors.push('Already has an open offer');
-      }
+    const k = r.email || r.phone;
+    if (k) {
+      if (seen.has(k)) r.errors.push('Duplicate in this list');
+      seen.add(k);
+      const dup = await db.row(
+        "SELECT id, status FROM candidates WHERE ((email <> '' AND email = ?) OR (phone <> '' AND phone = ?)) AND (job_id <=> ?) ORDER BY id DESC LIMIT 1",
+        [r.email || '-', r.phone || '-', r.job ? r.job.id : null]
+      );
+      if (dup) r.errors.push(`Already a candidate (${U.CANDIDATE_STATUSES[dup.status] || dup.status})`);
     }
     rows.push(r);
   }
@@ -89,89 +81,48 @@ async function analyse(text, opts) {
 
 function readOpts(b) {
   return {
-    mode: b.mode === 'employee' ? 'employee' : 'offer',
-    salary_type: b.salary_type === 'annual' ? 'annual' : 'monthly',
-    department_id: U.intOrNull(b.department_id),
-    work_location: U.str(b.work_location, 150),
-    expiry_days: Math.max(1, parseInt(b.expiry_days, 10) || 7),
-    send: !!b.send,
+    job_id: U.intOrNull(b.job_id),
+    status: b.status === 'shortlisted' ? 'shortlisted' : 'applied',
+    source: U.str(b.source, 50) || 'bulk',
   };
 }
 
+const jobsList = () => db.q("SELECT id, title FROM jobs WHERE status = 'open' ORDER BY title");
+
 router.get('/bulk', ah(async (req, res) => {
-  const departments = await db.q('SELECT * FROM departments ORDER BY name');
-  const s = await settings.all();
-  const salesDept = departments.find((d) => /sales|admission/i.test(d.name));
-  res.render('bulk/form', {
-    title: 'Bulk Add', departments, text: '',
-    opts: { mode: 'offer', salary_type: 'monthly', department_id: salesDept ? salesDept.id : null, work_location: s.default_work_location || '', expiry_days: s.offer_validity_days || 7, send: false },
-  });
+  res.render('bulk/form', { title: 'Bulk Add Candidates', jobs: await jobsList(), text: '', opts: { job_id: U.intOrNull(req.query.job), status: 'applied', source: 'bulk' } });
 }));
 
 router.post('/bulk/preview', ah(async (req, res) => {
   const opts = readOpts(req.body);
   const text = String(req.body.text || '');
   const { rows, hasHeader } = await analyse(text, opts);
-  const departments = await db.q('SELECT * FROM departments ORDER BY name');
+  const jobs = await jobsList();
   if (!rows.length) {
     flash(req, 'error', 'No rows found. Paste the rows copied from Excel / Google Sheets (with or without the header row).');
-    return res.render('bulk/form', { title: 'Bulk Add', departments, text, opts });
+    return res.render('bulk/form', { title: 'Bulk Add Candidates', jobs, text, opts });
   }
-  res.render('bulk/form', { title: 'Bulk Add – Preview', rows, hasHeader, opts, text, departments, nextCode: await svc.previewEmpCode() });
+  res.render('bulk/form', { title: 'Bulk Add Candidates', rows, hasHeader, opts, text, jobs });
 }));
 
 router.post('/bulk/import', ah(async (req, res) => {
   const opts = readOpts(req.body);
   const { rows } = await analyse(String(req.body.text || ''), opts);
-  const today = U.ymd();
-  const results = [];
+  let added = 0;
+  let skipped = 0;
   for (const r of rows) {
-    if (r.errors.length) { results.push({ ...r, status: 'skipped', message: r.errors.join('; ') }); continue; }
-    try {
-      if (opts.mode === 'offer') {
-        let cand = await db.row('SELECT * FROM candidates WHERE email = ? ORDER BY id DESC LIMIT 1', [r.email]);
-        if (!cand) {
-          const id = await db.insert('candidates', { name: r.name, email: r.email, phone: r.phone || null, location: r.address || null, expected_ctc: r.ctc_annual, source: 'bulk', status: 'selected' });
-          cand = await db.row('SELECT * FROM candidates WHERE id = ?', [id]);
-          await svc.logActivity(id, req.session.user.id, 'Added via bulk import');
-        }
-        const data = {
-          candidate_id: cand.id, designation: r.designation, department_id: r.department_id, work_location: opts.work_location || null, reporting_to: null,
-          joining_date: r.doj, ctc_annual: r.ctc_annual, expiry_date: U.addDays(today, opts.expiry_days), template_id: r.template ? r.template.id : null,
-          candidate_address: r.address || null,
-        };
-        data.body = await svc.buildOfferBody(data, cand);
-        const offerId = await db.insert('offers', { ...data, status: 'draft', created_by: req.session.user.id });
-        await svc.logActivity(cand.id, req.session.user.id, `Offer letter drafted via bulk import (${r.designation}, CTC ${U.money(r.ctc_annual)})`);
-        let message = 'Draft offer created';
-        let status = 'ok';
-        if (opts.send) {
-          const m = await svc.sendOffer(offerId, req);
-          message = m.ok ? 'Offer letter emailed' : `Offer marked sent, email failed: ${m.error}`;
-          if (!m.ok) status = 'warn';
-        }
-        results.push({ ...r, status, message, link: `/offers/${offerId}` });
-      } else {
-        const { id, emp_code } = await svc.createEmployee({
-          full_name: r.name, personal_email: r.email || null, phone: r.phone || null, current_address: r.address || null, department_id: r.department_id,
-          designation: r.designation, work_location: opts.work_location || null, date_of_joining: r.doj, status: 'onboarding', onboarding_status: 'pending', onboarding_token: U.token(24),
-        });
-        await svc.saveSalaryFromCtc(id, r.ctc_annual, r.doj);
-        let message = `Employee ${emp_code} created`;
-        let status = 'ok';
-        if (opts.send && r.email) {
-          const m = await svc.sendOnboardingLink(await db.row('SELECT * FROM employees WHERE id = ?', [id]), req);
-          message += m.ok ? ', onboarding link emailed' : `, email failed: ${m.error}`;
-          if (!m.ok) status = 'warn';
-        }
-        results.push({ ...r, status, message, link: `/employees/${id}`, emp_code });
-      }
-    } catch (e) {
-      results.push({ ...r, status: 'error', message: e.message });
-    }
+    if (r.errors.length) { skipped++; continue; }
+    const notes = [r.position && !r.job ? `Position: ${r.position}` : '', r.notice ? `Notice period: ${r.notice}` : ''].filter(Boolean).join('\n') || null;
+    const id = await db.insert('candidates', {
+      name: r.name, email: r.email || '', phone: r.phone || null, location: r.location || null, job_id: r.job ? r.job.id : null,
+      experience_years: r.experience, current_ctc: r.current_ctc, expected_ctc: r.expected_ctc, notice_period: r.notice || null,
+      source: String(r.source || 'bulk').slice(0, 50), status: opts.status, notes,
+    });
+    await svc.logActivity(id, req.session.user.id, `Added via bulk import (${U.CANDIDATE_STATUSES[opts.status]})`);
+    added++;
   }
-  const done = results.filter((x) => x.status !== 'skipped' && x.status !== 'error').length;
-  res.render('bulk/result', { title: 'Bulk Add – Result', results, opts, done });
+  flash(req, 'success', `${added} candidate(s) added${skipped ? `, ${skipped} row(s) skipped` : ''}. Select them below to shortlist, reject or move ahead.`);
+  res.redirect(`/candidates?status=${opts.status}${opts.job_id ? `&job=${opts.job_id}` : ''}`);
 }));
 
 module.exports = router;

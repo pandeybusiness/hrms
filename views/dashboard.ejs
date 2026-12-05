@@ -62,7 +62,7 @@
       </div>
       <div class="card">
         <div class="card-h"><h2>Recent candidates</h2><a href="/candidates">View all</a></div>
-        <% if (!recent.length) { %><div class="empty-s">No candidates yet. Share your <a href="/careers" target="_blank">careers page</a>.</div><% } else { %>
+        <% if (!recent.length) { %><div class="empty-s">No candidates yet. Connect your <a href="/settings?tab=api">website careers form</a>.</div><% } else { %>
         <div class="mini-list">
           <% recent.forEach(function (c) { %>
           <a href="/candidates/<%= c.id %>" class="mini">
@@ -109,7 +109,7 @@
       <a href="/offers">Offer letters</a>
       <a href="/attendance">Today's attendance</a>
       <a href="/payroll">Payroll</a>
-      <a href="/careers" target="_blank">Careers page ↗</a>
+      <a href="/settings?tab=api">Website job form (API)</a>
       <a href="/install" target="_blank">Mobile app ↗</a>
     </div>
   </aside>

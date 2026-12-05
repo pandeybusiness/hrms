@@ -1,0 +1,37 @@
+<%- include('partials/header') %>
+<%- include('partials/settings_tabs') %>
+<div class="card-h mb">
+  <div class="pills" style="margin:0">
+    <a href="/audit-log" class="<%= view === 'activity' ? 'active' : '' %>">Activity</a>
+    <a href="/audit-log?view=emails" class="<%= view === 'emails' ? 'active' : '' %>">Emails sent</a>
+  </div>
+  <form method="get" class="inline-form"><% if (view === 'emails') { %><input type="hidden" name="view" value="emails"><% } %>
+    <div class="f"><input type="search" name="q" value="<%= q %>" placeholder="<%= view === 'emails' ? 'Search email / subject' : 'Search action / candidate / user' %>" style="min-width:260px"></div>
+    <button class="btn btn-sm btn-light">Search</button>
+  </form>
+</div>
+<div class="card table-wrap" style="padding:0">
+  <% if (!rows.length) { %><div class="empty">Nothing logged yet.</div><% } else if (view === 'emails') { %>
+  <table class="t">
+    <tr><th>Time</th><th>To</th><th>Subject</th><th>Template</th><th>Status</th><th>Error</th><th></th></tr>
+    <% rows.forEach(function (l) { %><tr>
+      <td class="nowrap small"><%= u.fdatetime(l.created_at) %></td><td><%= l.to_email %></td><td><%= l.subject %></td><td class="small muted"><%= l.template || '' %></td>
+      <td><%- u.badge(l.status === 'sent' ? 'sent' : l.status === 'skipped' ? 'pending' : 'failed', l.status) %></td>
+      <td class="small" style="max-width:280px;color:var(--red)"><%= l.error || '' %></td>
+      <td><% if (l.has_body) { %><a href="/email-log/<%= l.id %>" target="_blank" class="btn btn-sm btn-light">View</a><% } %></td>
+    </tr><% }) %>
+  </table>
+  <% } else { %>
+  <table class="t">
+    <tr><th style="width:150px">Time</th><th style="width:150px">By</th><th>Candidate</th><th>Action</th></tr>
+    <% rows.forEach(function (a) { %><tr>
+      <td class="nowrap small"><%= u.fdatetime(a.created_at) %></td>
+      <td><%= a.user_name || 'System / candidate' %></td>
+      <td><% if (a.cand_name) { %><a href="/candidates/<%= a.candidate_id %>"><%= a.cand_name %></a><% } else { %>-<% } %></td>
+      <td><%= a.action %></td>
+    </tr><% }) %>
+  </table>
+  <% } %>
+</div>
+<p class="small muted">Showing the latest 300 entries.</p>
+<%- include('partials/footer') %>

@@ -1,9 +1,5 @@
 <%- include('partials/header') %>
-<div class="tabs">
-  <% [['general','Company'],['employee_id','Employee ID'],['email','Email (SMTP)'],['payroll','Payroll'],['offer','Offer Letters'],['templates','Email Templates']].forEach(function (t) { %>
-    <a href="/settings?tab=<%= t[0] %>" class="<%= tab === t[0] ? 'active' : '' %>"><%= t[1] %></a>
-  <% }) %>
-</div>
+<%- include('partials/settings_tabs') %>
 
 <% if (tab === 'general') { const offs = String(s.weekly_off || '').split(','); %>
 <div class="card" style="max-width:860px">
@@ -171,5 +167,76 @@
   </form>
 </details>
 <% }) %>
+<% } %>
+<% if (tab === 'api') { const key = s.website_api_key || ''; const ep = apiBase + '/api/v1'; %>
+<div class="grid g-side">
+  <div>
+    <div class="card">
+      <div class="card-h"><h2>Website job application API</h2><span class="badge badge-green">Active</span></div>
+      <p class="muted mt0">Put the application form on your own website's careers page. Every application lands here as a <b>candidate</b> (status <b>Applied</b>, source <b>website</b>), the candidate gets the confirmation email and HR is notified.</p>
+      <div class="kv">
+        <dt>API key</dt><dd><code class="code-in" id="apiKey"><%= key %></code> <button type="button" class="btn btn-sm btn-light" onclick="navigator.clipboard.writeText(document.getElementById('apiKey').textContent);this.textContent='Copied'">Copy</button></dd>
+        <dt>Open jobs (GET)</dt><dd><code class="code-in"><%= ep %>/jobs?key=<%= key.slice(0, 6) %>…</code></dd>
+        <dt>Submit application (POST)</dt><dd><code class="code-in"><%= ep %>/apply</code></dd>
+      </div>
+      <form method="post" action="/settings/api-key" class="mt" data-confirm="Generate a new key? The old key will stop working on your website immediately."><%- csrfField %><button class="btn btn-sm btn-light">↻ Regenerate key</button></form>
+    </div>
+
+    <div class="card">
+      <h2>1. Ready-made HTML form (copy &amp; paste into your careers page)</h2>
+      <p class="small muted mt0">Works on any website (WordPress, Wix, plain HTML). After submitting, the visitor is sent to the <code>redirect</code> page.</p>
+<textarea class="code" readonly style="min-height:300px" onclick="this.select()"><form action="<%= ep %>/apply" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="key" value="<%= key %>">
+  <input type="hidden" name="redirect" value="<%= String(s.company_website || 'https://your-site.com').replace(/\/+$/, '') %>/thank-you">
+  <input type="text" name="website" style="display:none" tabindex="-1" autocomplete="off"><!-- spam trap, keep empty -->
+
+  <select name="job_id" required>
+    <option value="">Select position</option>
+<% jobs.forEach(function (j) { %>    <option value="<%= j.id %>"><%= j.title %></option>
+<% }) %>  </select>
+  <input type="text"  name="name"  placeholder="Full name" required>
+  <input type="email" name="email" placeholder="Email" required>
+  <input type="tel"   name="phone" placeholder="Mobile" required>
+  <input type="text"  name="location" placeholder="City">
+  <input type="number" name="experience_years" step="0.5" placeholder="Experience (years)">
+  <input type="number" name="expected_ctc" placeholder="Expected CTC (₹ per year)">
+  <input type="file"  name="resume" accept=".pdf,.doc,.docx">
+  <button type="submit">Apply now</button>
+</form></textarea>
+    </div>
+
+    <div class="card">
+      <h2>2. JavaScript / developer (JSON)</h2>
+<textarea class="code" readonly style="min-height:250px" onclick="this.select()">// List open positions
+fetch('<%= ep %>/jobs?key=<%= key %>').then(r => r.json()).then(d => console.log(d.jobs));
+
+// Submit an application (FormData also allows the resume file)
+const fd = new FormData(document.querySelector('#applyForm'));
+fd.append('key', '<%= key %>');
+fetch('<%= ep %>/apply', { method: 'POST', body: fd })
+  .then(r => r.json())
+  .then(d => alert(d.ok ? 'Application received!' : d.error));
+
+// Response: { "ok": true, "candidate_id": 123 }  or  { "ok": false, "error": "..." }</textarea>
+      <p class="small muted">Fields: <code>name</code>*, <code>email</code>*, <code>phone</code>*, <code>job_id</code> (or <code>position</code> as text), <code>location</code>, <code>experience_years</code>, <code>current_ctc</code>, <code>expected_ctc</code>, <code>notice_period</code>, <code>linkedin</code>, <code>message</code>, <code>resume</code> (PDF/DOC, max 5 MB). The key can also be sent as header <code>X-API-Key</code>.</p>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Open positions &amp; IDs</h2>
+      <% if (!jobs.length) { %><div class="empty-s">No open jobs. <a href="/jobs/new">Create one</a>.</div><% } else { %>
+      <table class="t"><tr><th>ID</th><th>Position</th></tr><% jobs.forEach(function (j) { %><tr><td><b><%= j.id %></b></td><td><%= j.title %></td></tr><% }) %></table><% } %>
+      <p class="small muted">Only jobs with status <b>Open</b> are returned by the API.</p>
+    </div>
+    <form method="post" action="/settings" class="card">
+      <%- csrfField %><input type="hidden" name="tab" value="api">
+      <h2>Security</h2>
+      <div class="f"><label>Allowed website (CORS origin)</label><input type="text" name="website_api_origin" value="<%= s.website_api_origin %>" placeholder="https://indieducation.com  (blank = any)"><div class="hint">Only needed for JavaScript (fetch) calls. Plain HTML forms work from anywhere.</div></div>
+      <label class="check mb"><input type="checkbox" name="careers_page_enabled" value="1" <%= s.careers_page_enabled === '1' ? 'checked' : '' %>> Also keep the built-in careers page (<%= apiBase %>/careers)</label>
+      <button class="btn btn-sm">Save</button>
+    </form>
+  </div>
+</div>
 <% } %>
 <%- include('partials/footer') %>

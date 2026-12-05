@@ -148,6 +148,28 @@ router.post('/candidates/:id/edit', upload, ah(async (req, res) => {
 
 const STATUS_EMAIL = { shortlisted: 'shortlisted', rejected: 'rejected', selected: 'selected' };
 
+// Bulk status change from the Candidates list (shortlist / reject / hold many at once)
+router.post('/candidates/bulk-status', ah(async (req, res) => {
+  const ids = [].concat(req.body.ids || []).map((x) => parseInt(x, 10)).filter(Boolean).slice(0, 500);
+  const status = req.body.status;
+  if (!ids.length || !['shortlisted', 'interview', 'selected', 'on_hold', 'rejected', 'applied'].includes(status)) {
+    flash(req, 'error', 'Select candidates and an action.');
+    return res.redirect(req.get('referer') || '/candidates');
+  }
+  const rows = await db.q(`SELECT c.id, c.name, c.email, j.title job_title FROM candidates c LEFT JOIN jobs j ON j.id = c.job_id WHERE c.id IN (${ids.map(() => '?').join(',')})`, ids);
+  for (const c of rows) {
+    await db.update('candidates', { status, updated_at: U.nowSql() }, c.id);
+    let msg = `Status changed to ${U.CANDIDATE_STATUSES[status]} (bulk)`;
+    if (req.body.notify && STATUS_EMAIL[status] && U.isEmail(c.email)) {
+      mailer.queueTemplate(STATUS_EMAIL[status], c.email, { candidate_name: c.name, job_title: c.job_title || 'the position' });
+      msg += ' (email sent)';
+    }
+    await svc.logActivity(c.id, req.session.user.id, msg);
+  }
+  flash(req, 'success', `${rows.length} candidate(s) moved to ${U.CANDIDATE_STATUSES[status]}${req.body.notify ? ' – emails sent' : ''}.`);
+  res.redirect(req.get('referer') || '/candidates');
+}));
+
 router.post('/candidates/:id/status', ah(async (req, res) => {
   const c = await loadCandidate(req.params.id);
   const status = req.body.status;

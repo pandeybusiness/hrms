@@ -10,10 +10,9 @@
 </head>
 <body class="public">
 <header class="pub-head no-print">
-  <a href="/careers" class="brand-pub">
+  <a href="<%= s.company_website || '/' %>" class="brand-pub">
     <img src="/brand/logo-wide.png" alt="<%= s.company_name %>">
   </a>
-  <a href="/careers" class="muted">Careers</a>
 </header>
 <main class="pub-main">
 <% flash.forEach(function (f) { %><div class="alert alert-<%= f.type %>"><%= f.msg %></div><% }) %>

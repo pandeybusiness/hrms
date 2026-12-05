@@ -1,43 +1,32 @@
 <%- include('../partials/header') %>
 <% const rows = locals.rows || null; const okCount = rows ? rows.filter(function (r) { return !r.errors.length; }).length : 0; %>
+<div class="crumbs"><a href="/candidates">Candidates</a> › Bulk add</div>
 <form method="post" action="/bulk/preview">
   <%- csrfField %>
   <div class="card">
-    <h2>1. What should be created?</h2>
-    <div class="grid g2">
-      <label class="check box"><input type="radio" name="mode" value="offer" <%= opts.mode === 'offer' ? 'checked' : '' %>> <span><b>Offer letters</b><br><span class="small muted">Creates candidates + offer letters (template picked by designation). When they accept, the Employee ID and onboarding start automatically.</span></span></label>
-      <label class="check box"><input type="radio" name="mode" value="employee" <%= opts.mode === 'employee' ? 'checked' : '' %>> <span><b>Employees directly</b><br><span class="small muted">Already joined / offer done offline: creates employees with auto Employee ID, salary structure and onboarding form link.</span></span></label>
+    <div class="card-h"><h2>1. Paste candidates from Excel / Google Sheets</h2><label class="btn btn-sm btn-light" style="margin:0">⇪ Load CSV file<input type="file" accept=".csv,.txt,.tsv" id="csvFile" hidden></label></div>
+    <p class="small muted mt0">Columns (header row optional): <b>Name, Email, Phone, Position</b>, Location, Experience, Expected CTC, Source. Copy the rows in Excel and paste below.</p>
+    <textarea name="text" id="bulkText" class="code" style="min-height:<%= rows ? 110 : 200 %>px" placeholder="Name	Email	Phone	Position	Location	Experience	Expected CTC
+Ravi Kumar	ravi@example.com	9876543210	Academic Counsellor	Noida	1.5	3.6 L"><%= text %></textarea>
+    <div class="grid g3 mt">
+      <div class="f"><label>Job opening (for all rows)</label><select name="job_id"><option value="">Match by "Position" column</option><% jobs.forEach(function (j) { %><option value="<%= j.id %>" <%= opts.job_id == j.id ? 'selected' : '' %>><%= j.title %></option><% }) %></select></div>
+      <div class="f"><label>Add them as</label><select name="status"><option value="applied" <%= opts.status === 'applied' ? 'selected' : '' %>>Applied – screen &amp; shortlist later</option><option value="shortlisted" <%= opts.status === 'shortlisted' ? 'selected' : '' %>>Shortlisted – ready for interview</option></select></div>
+      <div class="f"><label>Source</label><input type="text" name="source" value="<%= opts.source %>" placeholder="Naukri, Indeed, referral, walk-in…"></div>
     </div>
-    <div class="grid g4 mt">
-      <div class="f"><label>Salary column is</label><select name="salary_type"><option value="monthly" <%= opts.salary_type === 'monthly' ? 'selected' : '' %>>Monthly (× 12 = CTC)</option><option value="annual" <%= opts.salary_type === 'annual' ? 'selected' : '' %>>Annual CTC</option></select></div>
-      <div class="f"><label>Department</label><select name="department_id"><option value="">—</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= opts.department_id == d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
-      <div class="f"><label>Work location</label><input type="text" name="work_location" value="<%= opts.work_location %>" placeholder="Noida, Uttar Pradesh"></div>
-      <div class="f"><label>Offer valid for (days)</label><input type="number" name="expiry_days" value="<%= opts.expiry_days %>" min="1"></div>
-    </div>
-    <label class="check"><input type="checkbox" name="send" value="1" <%= opts.send ? 'checked' : '' %>> Send emails now (offer letters / onboarding links). Untick to only create drafts and review them first.</label>
-  </div>
-
-  <div class="card">
-    <h2>2. Paste rows</h2>
-    <p class="small muted">Copy the rows from Excel / Google Sheets (header row optional) and paste below, or load a CSV file. Columns: <b>Name, Designation, Email, Salary, Date of Joining</b>, optional Phone, Address, Department. Dates like <i>07 December 2026</i>, <i>07/12/2026</i> or <i>2026-12-07</i> all work.</p>
-    <input type="file" accept=".csv,.txt,.tsv" id="csvFile" class="mb">
-    <textarea name="text" id="bulkText" class="code" style="min-height:<%= rows ? 120 : 220 %>px" placeholder="Employee Name	Designation	Email ID	Salary (₹)	Date of Joining
-Ravi Kumar	Academic Counsellor	ravi@example.com	₹32,000	07 December 2026"><%= text %></textarea>
-    <div class="form-actions mt"><button class="btn <%= rows ? 'btn-light' : '' %>">🔍 <%= rows ? 'Re-check' : 'Preview' %></button></div>
+    <button class="btn <%= rows ? 'btn-light' : '' %>">🔍 <%= rows ? 'Re-check' : 'Preview' %></button>
   </div>
 
   <% if (rows) { %>
-  <div class="card">
-    <div class="card-h"><h2>3. Preview – <%= okCount %> of <%= rows.length %> row(s) ready</h2>
-      <% if (okCount) { %><button class="btn btn-green" formaction="/bulk/import" data-confirm="<%= opts.mode === 'offer' ? 'Create' : 'Create employees for' %> <%= okCount %> row(s)<%= opts.send ? ' and send emails' : '' %>?">✔ Import <%= okCount %> row(s)<%= opts.send ? ' & send emails' : '' %></button><% } %></div>
-    <p class="small muted"><%= hasHeader ? 'Header row detected.' : 'No header row – columns read in the order Name, Designation, Email, Salary, Date of Joining, Phone.' %><% if (opts.mode === 'employee') { %> Employee IDs will start from <b><%= nextCode %></b>.<% } %> Rows with errors are skipped.</p>
+  <div class="card" style="padding:0">
+    <div class="card-h" style="padding:12px 16px 0"><h2>2. Preview – <%= okCount %> of <%= rows.length %> ready</h2>
+      <% if (okCount) { %><button class="btn btn-green" formaction="/bulk/import">✔ Add <%= okCount %> candidate(s)</button><% } %></div>
+    <p class="small muted" style="padding:0 16px"><%= hasHeader ? 'Header row detected.' : 'No header row – read as Name, Email, Phone, Position, Location, Experience, Expected CTC, Source.' %> Rows with errors are skipped. No emails are sent.</p>
     <div class="table-wrap"><table class="t">
-      <tr><th>#</th><th>Name</th><th>Designation</th><th>Email</th><th class="num">Monthly</th><th class="num">Annual CTC</th><th>Joining</th><% if (opts.mode === 'offer') { %><th>Letter template</th><% } %><th>Status</th></tr>
-      <% rows.forEach(function (r, i) { %><tr>
-        <td><%= i + 1 %></td><td><b><%= r.name %></b><% if (r.phone) { %><div class="small muted"><%= r.phone %></div><% } %></td><td><%= r.designation %></td><td class="small"><%= r.email || '—' %></td>
-        <td class="num"><%= r.ctc_annual ? u.inr(r.ctc_annual / 12) : '' %></td><td class="num"><%= r.ctc_annual ? u.inr(r.ctc_annual) : r.salaryRaw %></td>
-        <td class="nowrap"><%= r.doj ? u.fdate(r.doj) : r.dojRaw %></td>
-        <% if (opts.mode === 'offer') { %><td class="small"><%= r.template ? r.template.name : '—' %></td><% } %>
+      <tr><th>#</th><th>Name</th><th>Contact</th><th>Position / Job</th><th>Location</th><th class="num">Exp</th><th class="num">Expected CTC</th><th>Status</th></tr>
+      <% rows.forEach(function (r, i) { %><tr class="<%= r.errors.length ? 'row-off' : '' %>">
+        <td><%= i + 1 %></td><td><b><%= r.name %></b></td><td class="small"><%= r.email || '—' %><div class="muted"><%= r.phone %></div></td>
+        <td><%= r.job ? r.job.title : (r.position || '—') %></td><td><%= r.location || '' %></td>
+        <td class="num"><%= r.experience != null ? r.experience + ' y' : '' %></td><td class="num"><%= r.expected_ctc ? u.inr(r.expected_ctc) : '' %></td>
         <td><% if (r.errors.length) { %><span class="badge badge-red">Skip</span> <span class="small" style="color:var(--red)"><%= r.errors.join('; ') %></span><% } else { %><span class="badge badge-green">Ready</span><% if (r.warnings.length) { %> <span class="small muted"><%= r.warnings.join('; ') %></span><% } %><% } %></td>
       </tr><% }) %>
     </table></div>
