@@ -116,6 +116,8 @@ app.use(
 app.use(require('./src/routes/auth'));
 app.use(require('./src/routes/public'));
 app.use(mw.requireLogin);
+// the Android app (WebView) opens the mobile screens, not the desktop dashboard
+app.get('/', (req, res, next) => (/IndiHRApp/.test(req.get('user-agent') || '') && req.session.user.employee_id && !req.session.user.must_change_password ? res.redirect('/app') : next()));
 app.use(require('./src/routes/dashboard'));
 app.use(require('./src/routes/me'));
 app.use(require('./src/routes/mymail'));

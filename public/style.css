@@ -692,6 +692,7 @@ body{background:#f4f6fa}
 .xpop-box a:hover{background:#f3f7fc;text-decoration:none}.xpop-box a .i{width:18px;height:18px;color:#64748b}
 .xpop-box a b{margin-left:auto;background:#eef4fd;color:var(--pri);border-radius:12px;padding:1px 9px;font-size:12px}
 .xpop-box a span{flex:1}
+.xpop-box.right{text-align:left}
 .xpop-h{font-weight:700;font-size:13px;padding:8px 12px 6px;color:var(--navy)}
 .xpop-empty{padding:14px 12px;color:var(--mut);font-size:13px}
 .xbody{display:flex;flex:1;min-height:0}

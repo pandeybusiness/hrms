@@ -330,6 +330,23 @@ router.post('/me/team/reg/:id', ah(async (req, res) => {
   res.redirect('/me/team');
 }));
 
+/* app: payslips + profile (mobile layout, same data as /me/payslips and /profile) */
+router.get('/app/payslips', ah(async (req, res) => {
+  if (!req.session.user.employee_id) return res.redirect('/me/payslips');
+  const slips = await db.q(
+    `SELECT p.id, p.paid_days, p.gross, p.total_deductions, p.net_pay, r.month FROM payslips p JOIN payroll_runs r ON r.id = p.run_id
+     WHERE p.employee_id = ? AND r.status = 'finalized' ORDER BY r.month DESC`, [req.session.user.employee_id]
+  );
+  res.render('app_payslips', { title: 'Payslips', slips, ...(await appHead(req.session.user.employee_id)) });
+}));
+
+router.get('/app/profile', ah(async (req, res) => {
+  if (!req.session.user.employee_id) return res.redirect('/profile');
+  const emp = await db.row('SELECT e.*, d.name dept FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = ?', [req.session.user.employee_id]);
+  const shift = await shiftInfo(req.session.user.employee_id).catch(() => null);
+  res.render('app_profile', { title: 'Profile', full: emp || {}, shift, ...(await appHead(req.session.user.employee_id)) });
+}));
+
 router.get('/me/payslips', ah(async (req, res) => {
   const slips = await db.q(
     `SELECT p.*, r.month FROM payslips p JOIN payroll_runs r ON r.id = p.run_id WHERE p.employee_id = ? AND r.status = 'finalized' ORDER BY r.month DESC`,

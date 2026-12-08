@@ -1,0 +1,65 @@
+<%- include('partials/app_head', { heroSm: true }) %>
+  <h1>Profile</h1>
+</header>
+<%
+  const e = full || {};
+  const D = function (v) { return v === null || v === undefined || v === '' ? '—' : v; };
+  const mask = function (v) { v = String(v || ''); return v ? 'XXXX ' + v.slice(-4) : '—'; };
+  const sections = [
+    ['Job', [['Employee ID', e.emp_code], ['Department', e.dept], ['Designation', e.designation], ['Reporting to', e.reporting_to], ['Date of joining', u.fdate(e.date_of_joining)], ['Employment type', e.employment_type], ['Shift', shift ? shift.name + ' · ' + shift.start + '–' + shift.end : '']]],
+    ['Contact', [['Official email', e.email], ['Personal email', e.personal_email], ['Phone', e.phone], ['Emergency contact', e.emergency_name ? e.emergency_name + (e.emergency_phone ? ' · ' + e.emergency_phone : '') : '']]],
+    ['Personal', [['Date of birth', u.fdate(e.dob)], ['Gender', e.gender], ['Blood group', e.blood_group], ['Current address', e.current_address]]],
+    ['Bank & statutory', [['Bank', e.bank_name], ['Account number', e.bank_account ? mask(e.bank_account) : ''], ['IFSC', e.bank_ifsc], ['PAN', e.pan], ['UAN', e.uan]]],
+  ];
+%>
+<main class="wrap">
+  <div class="card pf-top" style="margin-top:16px">
+    <% if (photoId) { %><img class="pf-av" src="/files/<%= photoId %>" alt=""><% } else { %><span class="pf-av"><%= (e.full_name || user.name || 'U')[0].toUpperCase() %></span><% } %>
+    <div style="min-width:0"><b><%= e.full_name || user.name %></b><span class="sub"><%= [e.designation, e.dept].filter(Boolean).join(' · ') %></span><span class="pill" style="margin-top:6px"><%= e.emp_code %></span></div>
+  </div>
+
+  <% sections.forEach(function (sec) { %>
+  <div class="sec-h"><h2><%= sec[0] %></h2></div>
+  <div class="card pf-list">
+    <% sec[1].forEach(function (r) { %><div class="pf-r"><span><%= r[0] %></span><b><%= D(r[1]) %></b></div><% }) %>
+  </div>
+  <% }) %>
+  <p class="sub" style="text-align:center;margin:-4px 0 14px">To change these details, please contact HR.</p>
+
+  <div class="sec-h"><h2>Account</h2></div>
+  <div class="card pf-list pf-links">
+    <button type="button" class="pf-r" id="pwBtn"><span>🔒 Change password</span><b>›</b></button>
+    <a class="pf-r" href="/me/policies"><span>📄 Policies</span><b>›</b></a>
+    <a class="pf-r" href="/me/helpdesk"><span>💬 Helpdesk</span><b>›</b></a>
+    <a class="pf-r" href="/logout" style="color:var(--red)"><span>⎋ Logout</span><b>›</b></a>
+  </div>
+</main>
+
+<template id="pwTpl">
+  <div class="sh-hd"><h3>Change password</h3><button type="button" class="x" data-close aria-label="Close">✕</button></div>
+  <form method="post" action="/profile/password">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="back" value="/app/profile">
+    <div class="fl">
+      <div class="fr"><label>Current password<input type="password" name="current" required autocomplete="current-password"></label></div>
+      <div class="fr"><label>New password (min 8 characters)<input type="password" name="password" minlength="8" required autocomplete="new-password"></label></div>
+      <div class="fr"><label>Confirm new password<input type="password" name="confirm" minlength="8" required autocomplete="new-password"></label></div>
+    </div>
+    <button class="btn">Update password</button>
+  </form>
+</template>
+
+<%- include('partials/app_tabbar', { tab: 'me' }) %>
+<script>
+(function () {
+  var sh = document.getElementById('sheet'), body = document.getElementById('sheetBody');
+  function close() { sh.classList.add('hidden'); document.body.style.overflow = ''; }
+  document.getElementById('pwBtn').addEventListener('click', function () {
+    body.innerHTML = document.getElementById('pwTpl').innerHTML; sh.classList.remove('hidden'); document.body.style.overflow = 'hidden';
+    var i = body.querySelector('input[type=password]'); if (i) i.focus();
+  });
+  document.getElementById('sheetBg').addEventListener('click', close);
+  body.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) close(); });
+})();
+</script>
+</body>
+</html>

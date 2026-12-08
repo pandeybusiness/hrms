@@ -155,9 +155,9 @@ router.post('/profile/password', requireLogin, ah(async (req, res) => {
     await db.update('users', { password_hash: bcrypt.hashSync(password, 10), must_change_password: 0 }, user.id);
     req.session.user.must_change_password = false;
     flash(req, 'success', 'Password updated.');
-    return res.redirect('/');
+    return res.redirect(req.body.back === '/app/profile' ? '/app/profile' : '/');
   }
-  res.redirect('/profile');
+  res.redirect(req.body.back === '/app/profile' ? '/app/profile' : '/profile');
 }));
 
 module.exports = router;

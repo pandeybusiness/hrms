@@ -1,0 +1,29 @@
+<%- include('partials/app_head', { heroSm: true }) %>
+  <h1>Payslips</h1>
+</header>
+
+<main class="wrap">
+  <% if (!slips.length) { %>
+  <div class="empty" style="margin-top:16px">No payslips published yet.<br><span class="sub">Your payslip appears here once HR finalises the month's payroll.</span></div>
+  <% } else { const last = slips[0]; %>
+  <div class="card ps-hero" style="margin-top:16px">
+    <span class="sub">Latest · <%= u.monthLabel(last.month) %></span>
+    <div class="ps-net"><small>Net pay</small><b><%= u.money(last.net_pay) %></b></div>
+    <div class="trio"><div><b><%= u.money(last.gross) %></b><span>Gross</span></div><div><b><%= u.money(last.total_deductions) %></b><span>Deductions</span></div><div><b><%= last.paid_days %></b><span>Paid days</span></div></div>
+    <div class="two" style="margin-top:14px"><a class="btn ghost ps-a" href="/payslips/<%= last.id %>.pdf" target="_blank" rel="noopener">View</a><a class="btn ps-a" href="/payslips/<%= last.id %>.pdf?dl=1">⬇ Download</a></div>
+  </div>
+  <div class="sec-h"><h2>All payslips</h2><span class="sub"><%= slips.length %></span></div>
+  <% slips.forEach(function (p) { %>
+  <div class="rq ps-row">
+    <span class="ic c1">₹</span>
+    <span class="bd"><span class="d" style="display:block"><%= u.monthLabel(p.month) %></span><span class="k">Net <b style="color:var(--ink)"><%= u.money(p.net_pay) %></b> · <%= p.paid_days %> days</span></span>
+    <a class="ps-ic" href="/payslips/<%= p.id %>.pdf" target="_blank" rel="noopener" aria-label="View">👁</a>
+    <a class="ps-ic" href="/payslips/<%= p.id %>.pdf?dl=1" aria-label="Download">⬇</a>
+  </div>
+  <% }) %>
+  <% } %>
+</main>
+
+<%- include('partials/app_tabbar', { tab: 'pay' }) %>
+</body>
+</html>

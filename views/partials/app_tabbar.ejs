@@ -6,9 +6,9 @@
     pay: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 12h.01M18 12h.01',
     me: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   };
-  const T = [['/app', 'att', 'Attendance'], ['/app/leaves', 'lv', 'Leaves'], ['/app/mail', 'mail', 'Mail'], ['/me/payslips', 'pay', 'Payslips'], ['/profile', 'me', 'Profile']];
+  const T = [['/app', 'att', 'Attendance'], ['/app/leaves', 'lv', 'Leaves'], ['/app/mail', 'mail', 'Mail'], ['/app/payslips', 'pay', 'Payslips'], ['/app/profile', 'me', 'Profile']];
 %>
-<div id="toast" class="toast hidden" role="status"></div>
+<% const fl = (locals.flash || [])[0]; %><div id="toast" class="toast <%= fl ? (fl.type === 'error' ? 'err' : 'ok') : 'hidden' %>" role="status"><%= fl ? fl.msg : '' %></div><% if (fl) { %><script>setTimeout(function () { var t = document.getElementById('toast'); if (t && t.textContent === <%- JSON.stringify(fl.msg) %>) t.className = 'toast hidden'; }, 5000);</script><% } %>
 <div class="sheet hidden" id="sheet" role="dialog" aria-modal="true">
   <div class="sheet-bg" id="sheetBg"></div>
   <div class="sheet-box"><div class="grip"></div><div id="sheetBody"></div></div>
