@@ -71,6 +71,7 @@ const cases = [
   ['me/attendance.ejs', { month: '2026-12', rows: [{ att_date: '2026-12-01', status: 'present', check_in: '09:00:00', late_min: 5, work_min: 500 }], m: MSUM, dim: 31, CODE: { present: 'P' }, rules: RULES, regs: REGS, REG_STATUS, regDays: 30, prefill: '2026-12-03', emp: { full_name: 'Ravi Kumar', designation: 'Counsellor', emp_code: 'IE1' }, photoId: null, today: { check_in: '10:32:00', check_out: null, status: 'present' }, regBy: { '2026-12-03': REGS[0] }, locked: false, s2: { shift_start: '10:00', shift_end: '19:00', grace_minutes: '15' } }],
   ['app.ejs', { csrf: 'x', s: { company_name: 'Indi' }, user: { name: 'R' }, emp: { full_name: 'Ravi K' }, photoId: 3, title: 'Attendance' }],
   ['app_leaves.ejs', { csrf: 'x', s: { company_name: 'Indi' }, user: { name: 'R' }, emp: {}, photoId: null, title: 'Leaves' }],
+  ['app_mail.ejs', { csrf: 'x', s: { company_name: 'Indi', webmail_url: 'https://mail.hostinger.com' }, user: { name: 'R' }, emp: { full_name: 'Ravi K', email: 'ravi@x.com' }, photoId: null, title: 'Mail' }],
   ['attendance/regularizations.ejs', { regs: REGS, status: 'pending', counts: { pending: 1 }, REG_TABS: { pending: 'Waiting', all: 'All' }, REG_STATUS }],
   ['me/leaves.ejs', { balances: types.map((t) => ({ ...t, entitled: 12, carried: 1, total: 13, used: 1, pending: 1, available: 11 })), requests: [{ id: 1, type_name: 'CL', from_date: '2026-12-01', to_date: '2026-12-01', days: 1, status: 'pending' }] }],
   ['me/payslips.ejs', { slips: [slip] }],

@@ -22,6 +22,7 @@ app.locals.appCssV = md5f('app.css');
 app.locals.punchV = md5f('punch.js');
 app.locals.chart = require('./src/charts');
 app.locals.leavesV = md5f('app-leaves.js');
+app.locals.mailV = md5f('app-mail.js');
 app.locals.jsV = require('crypto').createHash('md5').update(require('fs').readFileSync(path.join(__dirname, 'public', 'app.js'))).digest('hex').slice(0, 8);
 app.get('/healthz', (req, res) => res.json({ ok: true, db: dbReady, error: dbError }));
 
@@ -106,6 +107,7 @@ app.use(require('./src/routes/public'));
 app.use(mw.requireLogin);
 app.use(require('./src/routes/dashboard'));
 app.use(require('./src/routes/me'));
+app.use(require('./src/routes/mymail'));
 app.use(require('./src/routes/files'));
 app.use(require('./src/routes/payslip'));
 app.use(require('./src/routes/policies').me);

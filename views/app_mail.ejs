@@ -1,0 +1,30 @@
+<%- include('partials/app_head', { heroSm: true, heroAction: '<button type="button" class="plus" id="newMail" aria-label="Write a mail">' + '✎' + '</button>' }) %>
+  <h1>Mail</h1>
+  <div class="mail-addr" id="addr"><%= emp.email || '' %></div>
+</header>
+
+<main class="wrap">
+  <div class="seg" id="seg" style="margin-top:14px">
+    <button type="button" class="on" data-f="in">Inbox <span class="ub hidden" id="ub"></span></button>
+    <button type="button" data-f="sent">Sent</button>
+  </div>
+  <form class="msearch" id="sf"><input type="search" id="q" placeholder="Search mail" autocomplete="off"><button type="submit" aria-label="Search">⌕</button></form>
+  <div id="list"><div class="empty">Loading…</div></div>
+  <div id="more" class="hidden" style="margin:6px 0 10px"><button type="button" class="btn ghost" id="moreBtn">Load more</button></div>
+  <p class="sub" style="text-align:center;margin:14px 0 4px">On a laptop you can also open this mailbox at <a href="<%= s.webmail_url || 'https://mail.hostinger.com' %>" target="_blank" rel="noopener"><%= String(s.webmail_url || 'https://mail.hostinger.com').replace(/^https?:\/\//, '') %></a></p>
+</main>
+
+<div class="reader hidden" id="reader" role="dialog" aria-modal="true">
+  <div class="rd-top"><button type="button" class="rd-b" id="rdBack" aria-label="Back">‹</button><span class="rd-t">Mail</span>
+    <button type="button" class="rd-b" id="rdDel" aria-label="Delete" title="Move to Trash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button></div>
+  <div class="rd-body" id="rdBody"></div>
+  <div class="rd-act" id="rdAct">
+    <button type="button" data-m="reply">↩ Reply</button><button type="button" data-m="replyall">↩↩ Reply all</button><button type="button" data-m="forward">↪ Forward</button>
+  </div>
+</div>
+
+<script>window.ME = { name: <%- JSON.stringify(emp.full_name || '') %>, designation: <%- JSON.stringify(emp.designation || '') %>, company: <%- JSON.stringify(s.company_name || '') %> };</script>
+<%- include('partials/app_tabbar', { tab: 'mail' }) %>
+<script src="/app-mail.js?v=<%= locals.mailV || 1 %>"></script>
+</body>
+</html>
