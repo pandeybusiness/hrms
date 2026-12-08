@@ -704,26 +704,6 @@ async function migrate() {
       'General Shift', 'fixed', st.shift_start || '10:00', st.shift_end || '19:00', Number(st.grace_minutes || 0), Number(st.full_day_hours || 8), Number(st.half_day_hours || 4), st.weekly_off || '0',
     ]);
   }
-  // One time: the company's shifts (admin can edit / deactivate them in Attendance -> Shifts)
-  if ((await db.val("SELECT v FROM settings WHERE k = 'shifts_seeded'")) !== '1') {
-    const SEED = [
-      // name, type, start, end, full-day hours, colour
-      ['Sales Team', 'flexible', '10:00', '19:00', 8, '#16a34a'],
-      ['Online Team (Noida)', 'fixed', '09:45', '18:30', 8, '#0b74de'],
-      ['Patna & Noida Office - Shift', 'fixed', '10:00', '18:00', 7.5, '#7c3aed'],
-      ['Bihar (Except Patna) - Shift', 'fixed', '09:30', '17:30', 7.5, '#d97706'],
-      ['Skills Function - Shift', 'fixed', '09:00', '17:00', 7.5, '#0891b2'],
-      ['Patna Office', 'fixed', '10:05', '18:05', 7.5, '#db2777'],
-      ['New Noida and Delhi Shift', 'fixed', '10:05', '18:05', 7.5, '#4f46e5'],
-      ['Marwadi Team', 'fixed', '11:00', '20:00', 8, '#65a30d'],
-    ];
-    for (const [name, type, a, b, full, color] of SEED) {
-      if (await db.val('SELECT id FROM shifts WHERE name = ?', [name])) continue;
-      await db.q('INSERT INTO shifts (name, shift_type, start_time, end_time, grace_minutes, full_day_hours, half_day_hours, weekly_off, missed_out, color) VALUES (?,?,?,?,?,?,?,?,?,?)',
-        [name, type, a, b, type === 'flexible' ? 0 : 15, full, 4, '0', 'half_day', color]);
-    }
-    await db.q("INSERT INTO settings (k, v) VALUES ('shifts_seeded', '1') ON DUPLICATE KEY UPDATE v = '1'");
-  }
   await db.q(
     "INSERT INTO settings (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)",
     [String(SCHEMA_VERSION)]
