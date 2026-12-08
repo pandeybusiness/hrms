@@ -101,7 +101,7 @@ function requireLogin(req, res, next) {
     if (req.path.startsWith('/api/')) return res.status(401).json({ ok: false, message: 'Please log in again.' });
     return res.redirect('/login');
   }
-  if (req.session.user.must_change_password && !['/profile', '/logout'].includes(req.path)) {
+  if (req.session.user.must_change_password && !['/profile', '/profile/password', '/logout'].includes(req.path)) {
     flash(req, 'warning', 'Please set a new password to continue.');
     return res.redirect('/profile');
   }
