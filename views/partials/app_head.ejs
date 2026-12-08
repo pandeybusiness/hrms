@@ -14,6 +14,7 @@
 <link rel="icon" href="/app-icon-192.png">
 <title><%= s.company_name %> · <%= title %></title>
 <link rel="stylesheet" href="/app.css?v=<%= locals.appCssV || 3 %>">
+<% if (locals.appVer) { %><meta name="app-ver" content="<%= appVer %>"><script src="/update-check.js?v=<%= appVer %>" defer></script><% } %>
 </head>
 <body>
 <%

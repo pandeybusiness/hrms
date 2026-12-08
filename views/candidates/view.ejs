@@ -143,8 +143,8 @@
         <button class="btn btn-sm">Save changes</button>
       </form>
     </details>
-    <% if (user.role === 'admin' && !employee) { %>
-      <form method="post" action="/candidates/<%= c.id %>/delete" data-confirm="Permanently delete this candidate and all related data?"><%- csrfField %><button class="btn btn-sm btn-light">Delete candidate</button></form>
+    <% if (user.role === 'admin' && (!employee || employee.status === 'onboarding')) { %>
+      <form method="post" action="/candidates/<%= c.id %>/delete" data-confirm="Permanently delete this candidate<%= employee ? ' and their onboarding record (' + employee.emp_code + ')' : '' %> with all related data? This cannot be undone."><%- csrfField %><button class="btn btn-sm btn-light btn-del">🗑 Delete candidate</button></form>
     <% } %>
   </div>
 </div>

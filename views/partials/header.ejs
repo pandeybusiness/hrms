@@ -10,6 +10,7 @@
 <link rel="icon" href="/app-icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#12295c">
+<% if (locals.appVer) { %><meta name="app-ver" content="<%= appVer %>"><script src="/update-check.js?v=<%= appVer %>" defer></script><% } %>
 </head>
 <body>
 <%
@@ -136,12 +137,13 @@
       <% M.forEach(function (m) { if (!m.sections.some(function (x) { return x.items.length; })) return; const first = m.sections.find(function (x) { return x.items.length; }).items[0]; %>
       <div class="rail-it<%= m === curM ? ' on' : '' %>">
         <a href="<%= first.href %>" class="rail-a"><%- ic(m.icon) %><span><%= m.label %></span><% if (m.badge) { %><i class="rail-b"><%= m.badge %></i><% } %></a>
-        <div class="fly">
+        <% const multi = m.sections.filter(function (x) { return x.items.length; }).length > 1; %>
+        <div class="fly<%= multi ? ' multi' : '' %>">
           <div class="fly-h"><%= m.label %></div>
-          <% m.sections.forEach(function (sec) { if (!sec.items.length) return; %>
+          <% m.sections.forEach(function (sec) { if (!sec.items.length) return; %><div class="fly-col">
             <% if (m.sections.length > 1) { %><div class="fly-s"><%= sec.label %></div><% } %>
             <% sec.items.forEach(function (it) { %><a href="<%= it.href %>" class="<%= it === curI ? 'on' : '' %>"<%- it.target ? ' target="_blank" rel="noopener"' : '' %>><%- ic(it.icon) %><span><%= it.label %></span><% if (it.badge) { %><span class="nav-badge"><%= it.badge %></span><% } %></a><% }) %>
-          <% }) %>
+          </div><% }) %>
         </div>
       </div>
       <% }) %>

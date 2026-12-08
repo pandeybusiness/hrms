@@ -24,6 +24,17 @@ app.locals.chart = require('./src/charts');
 app.locals.leavesV = md5f('app-leaves.js');
 app.locals.mailV = md5f('app-mail.js');
 app.locals.jsV = require('crypto').createHash('md5').update(require('fs').readFileSync(path.join(__dirname, 'public', 'app.js'))).digest('hex').slice(0, 8);
+// build version: a hash of the code, so open apps/pages can tell when a new version is deployed
+app.locals.appVer = (() => {
+  const fs = require('fs'), h = require('crypto').createHash('md5');
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).forEach((e) => {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p); else if (/\.(js|ejs|css|json)$/.test(e.name)) h.update(e.name).update(fs.readFileSync(p));
+  });
+  ['src', 'views', 'public'].forEach((d) => { try { walk(path.join(__dirname, d)); } catch (e) { /* ignore */ } });
+  return h.digest('hex').slice(0, 10);
+})();
+app.get('/version', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ v: app.locals.appVer }); });
 app.get('/healthz', (req, res) => res.json({ ok: true, db: dbReady, error: dbError }));
 
 /* ---------- Database readiness (keeps the app up and shows a clear error if MySQL is unreachable) ---------- */

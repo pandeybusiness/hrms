@@ -192,15 +192,51 @@ router.post('/candidates/:id/note', ah(async (req, res) => {
   res.redirect(`/candidates/${req.params.id}`);
 }));
 
+/**
+ * Delete a candidate with interviews, offers, activity and files.
+ * A candidate already turned into an employee can be deleted only while that employee is still in onboarding
+ * (never activated: no attendance, payslips, leave, assets, official mailbox) – the onboarding record goes too.
+ */
+async function deleteCandidate(id) {
+  const c = await db.row('SELECT id, name FROM candidates WHERE id = ?', [id]);
+  if (!c) return { ok: false, message: 'Candidate not found.' };
+  const emp = await db.row('SELECT id, emp_code, status, mailbox_id FROM employees WHERE candidate_id = ?', [c.id]);
+  if (emp) {
+    if (emp.status !== 'onboarding') return { ok: false, message: `${c.name} is already an employee (${emp.emp_code}) and cannot be deleted.` };
+    if (emp.mailbox_id) return { ok: false, message: `${c.name} has an official email ID. Delete it first from the employee profile (Logins & Email).` };
+    for (const [t, col, label] of [['attendance', 'employee_id', 'attendance'], ['payslips', 'employee_id', 'payslips'], ['pay_items', 'employee_id', 'payroll items'], ['leave_requests', 'employee_id', 'leave requests'], ['separations', 'employee_id', 'a separation'], ['assets', 'employee_id', 'assets assigned']]) {
+      if (Number(await db.val(`SELECT COUNT(*) FROM ${t} WHERE ${col} = ?`, [emp.id]))) return { ok: false, message: `${c.name} cannot be deleted: the onboarding record already has ${label}.` };
+    }
+    await db.q("DELETE FROM files WHERE owner_type = 'employee' AND owner_id = ?", [emp.id]);
+    for (const t of ['salary_structures', 'credential_shares', 'policy_acks', 'tickets', 'att_regularizations', 'asset_history']) await db.q(`DELETE FROM ${t} WHERE employee_id = ?`, [emp.id]);
+    await db.q("DELETE FROM users WHERE employee_id = ? AND role = 'employee'", [emp.id]);
+    await db.q('UPDATE users SET employee_id = NULL WHERE employee_id = ?', [emp.id]);
+    await db.q('DELETE FROM employees WHERE id = ?', [emp.id]);
+  }
+  for (const t of ['interviews', 'offers', 'candidate_activity']) await db.q(`DELETE FROM ${t} WHERE candidate_id = ?`, [c.id]);
+  await db.q("DELETE FROM files WHERE owner_type = 'candidate' AND owner_id = ?", [c.id]);
+  await db.q('DELETE FROM candidates WHERE id = ?', [c.id]);
+  return { ok: true, message: `${c.name} deleted${emp ? ` (with onboarding record ${emp.emp_code})` : ''}.`, name: c.name };
+}
+
 router.post('/candidates/:id/delete', ah(async (req, res) => {
   if (req.session.user.role !== 'admin') { flash(req, 'error', 'Only admin can delete candidates.'); return res.redirect(`/candidates/${req.params.id}`); }
-  const emp = await db.row('SELECT id FROM employees WHERE candidate_id = ?', [req.params.id]);
-  if (emp) { flash(req, 'error', 'This candidate is already an employee and cannot be deleted.'); return res.redirect(`/candidates/${req.params.id}`); }
-  for (const t of ['interviews', 'offers', 'candidate_activity']) await db.q(`DELETE FROM ${t} WHERE candidate_id = ?`, [req.params.id]);
-  await db.q("DELETE FROM files WHERE owner_type = 'candidate' AND owner_id = ?", [req.params.id]);
-  await db.q('DELETE FROM candidates WHERE id = ?', [req.params.id]);
-  flash(req, 'success', 'Candidate deleted.');
-  res.redirect('/candidates');
+  const r = await deleteCandidate(req.params.id);
+  flash(req, r.ok ? 'success' : 'error', r.message);
+  res.redirect(r.ok ? '/candidates' : `/candidates/${req.params.id}`);
+}));
+
+/* bulk delete from the candidate list (admin) */
+router.post('/candidates/bulk-delete', ah(async (req, res) => {
+  const back = req.get('referer') || '/candidates';
+  if (req.session.user.role !== 'admin') { flash(req, 'error', 'Only admin can delete candidates.'); return res.redirect(back); }
+  const ids = [].concat(req.body.ids || []).map((x) => parseInt(x, 10)).filter(Boolean).slice(0, 200);
+  if (!ids.length) { flash(req, 'error', 'Select candidates to delete.'); return res.redirect(back); }
+  const done = [], failed = [];
+  for (const id of ids) { const r = await deleteCandidate(id); (r.ok ? done : failed).push(r.ok ? r.name : r.message); }
+  if (done.length) flash(req, 'success', `Deleted ${done.length} candidate(s): ${done.join(', ')}.`);
+  failed.forEach((m) => flash(req, 'error', m));
+  res.redirect(back);
 }));
 
 /* ================= INTERVIEWS ================= */

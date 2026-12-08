@@ -26,6 +26,7 @@
     <button class="btn btn-sm btn-light" name="status" value="interview">Move to Interview</button>
     <button class="btn btn-sm btn-light" name="status" value="on_hold">On hold</button>
     <button class="btn btn-sm btn-light btn-del" name="status" value="rejected" data-confirm="Reject the selected candidates?">✖ Reject</button>
+    <% if (user.role === 'admin') { %><button class="btn btn-sm btn-light btn-del" formaction="/candidates/bulk-delete" data-confirm="Permanently delete the selected candidates and all their data? This cannot be undone.">🗑 Delete</button><% } %>
     <label class="check small" style="margin-left:auto"><input type="checkbox" name="notify" value="1"> Email candidates</label>
   </div>
   <% if (!candidates.length) { %><div class="empty">No candidates found.</div><% } else { %>

@@ -706,6 +706,10 @@ body{background:#f4f6fa}
 .rail-b{position:absolute;top:6px;right:16px;min-width:17px;height:17px;border-radius:9px;background:#ef4444;color:#fff;font-style:normal;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .fly{display:none;position:absolute;left:100%;top:0;min-width:240px;background:#1b3572;border-radius:0 12px 12px 0;box-shadow:12px 10px 30px rgba(15,23,42,.28);padding:8px 6px 10px}
 .rail-it:hover>.fly{display:block}
+.rail-it:hover>.fly.multi{display:grid;grid-template-columns:repeat(3,minmax(200px,auto));column-gap:6px;align-items:start}
+.fly.multi .fly-h{grid-column:1/-1}
+.fly.multi .fly-col+.fly-col{border-left:1px solid rgba(255,255,255,.08);padding-left:6px}
+.fly.multi .fly-s{padding-top:6px}
 .fly-h{color:#fff;font-weight:700;font-size:13.5px;padding:6px 12px 8px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:4px}
 .fly-s{color:#8fa3cc;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;padding:10px 12px 4px}
 .fly a{display:flex;align-items:center;gap:10px;color:#dbe4f5;padding:7px 12px;border-radius:8px;font-size:13px;white-space:nowrap}
@@ -745,8 +749,8 @@ body{background:#f4f6fa}
   body.rail-open .rail-shade{display:block;position:fixed;inset:58px 0 0;background:rgba(15,23,42,.4);z-index:34}
   .rail-a{flex-direction:row;justify-content:flex-start;gap:12px;padding:11px 12px;font-size:14px;border-radius:10px}
   .rail-it.on>.rail-a::before{display:none}
-  .fly,.rail-it:hover>.fly{display:none;position:static;box-shadow:none;background:transparent;padding:0 0 6px 18px;min-width:0}
-  .rail-it.on>.fly{display:block}.fly-h{display:none}
+  .fly,.rail-it:hover>.fly,.rail-it:hover>.fly.multi{display:none;position:static;box-shadow:none;background:transparent;padding:0 0 6px 18px;min-width:0}
+  .rail-it.on>.fly,.rail-it.on>.fly.multi{display:block}.fly.multi .fly-col+.fly-col{border:0;padding:0}.fly-h{display:none}
   .rail-b{position:static;margin-left:auto}
   .modbar,.subbar{justify-content:flex-start}
   .phead{padding:14px 14px 0}.xmain .content{padding:12px 14px 24px}
