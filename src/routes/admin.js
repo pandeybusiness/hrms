@@ -20,21 +20,34 @@ const MAIL_PROVIDERS = {
 const TABS = {
   general: ['company_name', 'company_address', 'company_phone', 'company_website', 'company_logo_url', 'hr_name', 'hr_email', 'weekly_off', 'offer_validity_days'],
   employee_id: ['emp_prefix', 'emp_padding', 'emp_next_seq'],
-  email: ['smtp_provider', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'mail_from_email', 'mail_from_name'],
+  email: ['smtp_provider', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'mail_from_email', 'mail_from_name', 'noreply_email', 'noreply_name'],
   offer: ['company_tagline', 'signatory_name', 'signatory_designation', 'default_work_location', 'employment_type_text', 'working_days_text', 'working_hours_text', 'offer_validity_days'],
   api: ['website_api_origin', 'careers_page_enabled'],
   attendance: ['late_per_halfday', 'unmarked_absent', 'leave_approval', 'regularize_days', 'geofence_enabled', 'sandwich_rule', 'probation_months', 'missed_out_alert', 'missed_out_alert_time'],
+  hostinger: ['hostinger_mail_order_id', 'hr_mailbox_id', 'mailbox_local_pattern', 'mailbox_pass_pattern', 'webmail_url', 'mailbox_auto_create', 'mailbox_lock_on_exit'],
   payroll: ['salary_basic_pct', 'salary_hra_pct', 'salary_conveyance', 'salary_medical', 'gratuity_pct', 'ctc_include_pf', 'pf_rate', 'pf_wage_cap', 'esi_emp_rate', 'esi_er_rate', 'esi_limit', 'pt_amount', 'pt_threshold', 'company_bank_account', 'company_bank_ifsc'],
 };
 
 router.get('/settings', adminOnly, ah(async (req, res) => {
-  const tab = ['general', 'employee_id', 'email', 'attendance', 'payroll', 'offer', 'templates', 'api'].includes(req.query.tab) ? req.query.tab : 'general';
+  const tab = ['general', 'employee_id', 'email', 'hostinger', 'attendance', 'payroll', 'offer', 'templates', 'api'].includes(req.query.tab) ? req.query.tab : 'general';
   if (tab === 'api' && !(await settings.get('website_api_key'))) await settings.set('website_api_key', U.token(20));
   const templates = {};
   for (const k of Object.keys(mailer.TEMPLATES)) templates[k] = { ...(await mailer.getTemplate(k)), label: mailer.TEMPLATES[k].label };
   const offerTpls = tab === 'offer' ? await db.q('SELECT * FROM offer_templates ORDER BY is_default DESC, active DESC, name') : [];
   const jobs = tab === 'api' ? await db.q("SELECT id, title FROM jobs WHERE status = 'open' ORDER BY title") : [];
-  res.render('settings', { title: 'Settings', tab, MAIL_PROVIDERS, templates, offerTpls, jobs, apiBase: svc.baseUrl(req), previewCode: await svc.previewEmpCode() });
+  let hg = null;
+  if (tab === 'hostinger') {
+    const H = require('../hostinger');
+    const s = await settings.all();
+    hg = { orders: [], ordersError: null, boxes: [], boxesError: null, LOCAL_PATTERNS: H.LOCAL_PATTERNS, hasApi: !!s.hostinger_api_token, hasMail: !!s.hostinger_mail_token };
+    const sample = { full_name: 'Karan Rajput', phone: '7042443914', date_of_joining: U.ymd() };
+    hg.samplePass = H.passwordFor(sample, s.mailbox_pass_pattern);
+    hg.sampleLocal = H.localPartFor(sample.full_name, s.mailbox_local_pattern);
+    hg.passProblems = H.passwordProblems(hg.samplePass);
+    if (hg.hasApi) { try { hg.orders = await H.listOrders(); } catch (e) { hg.ordersError = e.message; } }
+    if (hg.hasMail) { try { hg.boxes = ((await H.me(true)) || {}).mailboxes || []; } catch (e) { hg.boxesError = e.message; } }
+  }
+  res.render('settings', { title: 'Settings', tab, MAIL_PROVIDERS, templates, offerTpls, jobs, hg, apiBase: svc.baseUrl(req), previewCode: await svc.previewEmpCode() });
 }));
 
 router.post('/settings', adminOnly, ah(async (req, res) => {
@@ -46,7 +59,14 @@ router.post('/settings', adminOnly, ah(async (req, res) => {
       // Duplicates are skipped automatically when generating, so any start number is safe
       if (k === 'emp_next_seq') v = String(Math.max(1, parseInt(v, 10) || 1));
       if (k === 'emp_padding') v = String(Math.min(8, Math.max(1, parseInt(v, 10) || 4)));
-      if (['careers_page_enabled', 'unmarked_absent', 'geofence_enabled', 'ctc_include_pf', 'sandwich_rule', 'missed_out_alert'].includes(k)) v = b[k] ? '1' : '0';
+      if (['careers_page_enabled', 'unmarked_absent', 'geofence_enabled', 'ctc_include_pf', 'sandwich_rule', 'missed_out_alert', 'mailbox_auto_create', 'mailbox_lock_on_exit'].includes(k)) v = b[k] ? '1' : '0';
+      if (k === 'mailbox_pass_pattern') {
+        const H = require('../hostinger');
+        const bad = H.passwordProblems(H.passwordFor({ full_name: 'Karan Rajput', phone: '7042443914' }, v));
+        if (!v || bad.length) { flash(req, 'error', `Password pattern not saved: Hostinger needs ${bad.join(', ')}. Example: {Name4}@{MOB4}`); continue; }
+      }
+      if (k === 'mailbox_local_pattern' && !require('../hostinger').LOCAL_PATTERNS[v]) v = 'first.last';
+      if (k === 'webmail_url' && !/^https?:\/\//.test(v)) v = 'https://mail.hostinger.com';
       if (['shift_start', 'shift_end', 'missed_out_alert_time'].includes(k) && !/^\d{2}:\d{2}$/.test(v)) continue;
       if (k === 'probation_months') v = String(Math.min(24, Math.max(0, parseInt(v, 10) || 0)));
       if (['grace_minutes', 'full_day_hours', 'half_day_hours', 'late_per_halfday'].includes(k)) v = String(Math.max(0, Number(v) || 0));
@@ -54,8 +74,24 @@ router.post('/settings', adminOnly, ah(async (req, res) => {
       if (k === 'website_api_origin') v = v.replace(/\/+$/, '');
       await settings.set(k, v);
     }
+    if (tab === 'hostinger') {
+      const H = require('../hostinger');
+      for (const k of ['hostinger_api_token', 'hostinger_mail_token']) {
+        if (b[`clear_${k}`]) await settings.set(k, '');
+        else if (b[k] && String(b[k]).trim()) await settings.set(k, String(b[k]).trim().slice(0, 500));
+      }
+      H.resetCache();
+      // remember the domain of the chosen email order (used to show / check addresses)
+      let domain = '';
+      if (b.hostinger_mail_order_id) {
+        try { const o = (await H.listOrders()).find((x) => String(x.id) === String(b.hostinger_mail_order_id)); domain = (o && o.domain && o.domain.name) || ''; } catch (e) { /* token not saved yet */ }
+      }
+      await settings.set('hostinger_mail_domain', domain);
+    }
     if (tab === 'email') {
       if (b.smtp_pass) await settings.set('smtp_pass', b.smtp_pass.replace(/\s+/g, b.smtp_provider === 'gmail' ? '' : ' ').trim());
+      if (b.clear_noreply) await settings.set('noreply_pass', '');
+      else if (b.noreply_pass) await settings.set('noreply_pass', String(b.noreply_pass).trim().slice(0, 200));
       await settings.set('mail_enabled', b.mail_enabled ? '1' : '0');
     }
   } else if (tab === 'templates') {

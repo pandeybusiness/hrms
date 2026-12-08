@@ -46,10 +46,29 @@ async function missedOutAlerts(force = false) {
   return { sent: rows.length };
 }
 
+/** Lock official mailboxes of employees whose last working day is over (Settings → Hostinger Mail). */
+async function lockExitedMailboxes() {
+  if ((await settings.get('mailbox_lock_on_exit')) !== '1') return { skipped: 'off' };
+  const mb = require('./mailboxes');
+  if (!(await mb.configured())) return { skipped: 'not configured' };
+  const rows = await db.q(
+    `SELECT * FROM employees WHERE mailbox_id IS NOT NULL AND mailbox_locked_at IS NULL AND exit_date IS NOT NULL AND exit_date < ?
+       AND (status = 'exited' OR EXISTS (SELECT 1 FROM separations s WHERE s.employee_id = employees.id AND s.status IN ('in_notice','completed')))`, [U.ymd()]
+  );
+  let n = 0;
+  for (const e of rows) {
+    try { await mb.lockFor(e); n++; console.log(`mailbox locked on exit: ${e.email}`); } catch (err) { console.error('lock mailbox', e.email, err.message); }
+  }
+  return { locked: n };
+}
+
 function start() {
-  const tick = () => missedOutAlerts().catch((e) => console.error('jobs', e.message));
+  const tick = () => {
+    missedOutAlerts().catch((e) => console.error('jobs', e.message));
+    lockExitedMailboxes().catch((e) => console.error('jobs lock', e.message));
+  };
   setTimeout(tick, 60 * 1000);
   setInterval(tick, 10 * 60 * 1000).unref();
 }
 
-module.exports = { start, missedOutAlerts };
+module.exports = { start, missedOutAlerts, lockExitedMailboxes };

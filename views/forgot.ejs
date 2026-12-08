@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title %> · <%= s.company_name %> HR Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=<%= locals.assetV || 7 %>"><link rel="icon" href="/app-icon-192.png">
+<meta name="theme-color" content="#12295c"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"></head>
+<body>
+<div class="auth">
+  <section class="auth-art">
+    <img src="/brand/logo-light.png" alt="<%= s.company_name %>" style="max-width:240px">
+    <div>
+      <h2>Your people, <span>one place.</span></h2>
+      <p>Hiring, onboarding, attendance, leave and payroll for the <%= s.company_name %> team &ndash; on the web and on your phone.</p>
+    </div>
+    <div class="tagline">Learn <b>&bull;</b> Grow <b>&bull;</b> Succeed</div>
+  </section>
+  <section class="auth-form">
+    <div class="box">
+      <img src="/brand/logo-wide.png" alt="<%= s.company_name %>" class="logo-wide">
+      <h1><%= title %></h1>
+      <% flash.forEach(function (f) { %><div class="alert alert-<%= f.type %>"><%= f.msg %></div><% }) %>
+      <% if (mode === 'forgot') { %>
+        <p class="muted mt0 mb">Enter your login email. We will send you a link to set a new password.</p>
+        <form method="post" action="/forgot">
+          <%- csrfField %>
+          <div class="f"><label>Login email</label><input type="email" name="email" required autofocus autocomplete="username"></div>
+          <button class="btn">Send reset link</button>
+        </form>
+      <% } else if (mode === 'sent') { %>
+        <div class="alert alert-success">If an active account exists for that email, a reset link has been sent. It works for 30 minutes. Check your inbox (and spam folder).</div>
+      <% } else if (mode === 'reset') { %>
+        <p class="muted mt0 mb">Set a new password for <b><%= email %></b>.</p>
+        <form method="post" action="/reset/<%= token %>">
+          <%- csrfField %>
+          <div class="f"><label>New password</label><input type="password" name="password" minlength="8" required autofocus autocomplete="new-password"></div>
+          <div class="f"><label>Confirm new password</label><input type="password" name="confirm" minlength="8" required autocomplete="new-password"></div>
+          <button class="btn">Set password</button>
+        </form>
+      <% } else { %>
+        <div class="alert alert-error">This reset link is invalid or has expired. Please request a new one.</div>
+        <a href="/forgot" class="btn">Request a new link</a>
+      <% } %>
+      <p class="small mt"><a href="/login">← Back to sign in</a></p>
+    </div>
+  </section>
+</div>
+</body></html>

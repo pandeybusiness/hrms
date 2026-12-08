@@ -1,0 +1,92 @@
+<%- include('../partials/header') %>
+<% if (setup) { %>
+<div class="card" style="max-width:640px">
+  <h2>HR Mail is not connected yet</h2>
+  <% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
+  <p>Read and reply to the HR mailbox right here, without logging in to webmail.</p>
+  <ol>
+    <li>hPanel → <b>Emails</b> → your domain → <b>Agentic Mail → API access</b> → create a token for the HR mailbox.</li>
+    <li><% if (user.role === 'admin') { %><a href="/settings?tab=hostinger">Settings → Hostinger Mail</a><% } else { %>Ask the admin to open Settings → Hostinger Mail<% } %> → paste it in <b>Mail API token</b> → Save → choose the HR mailbox → Save.</li>
+  </ol>
+</div>
+<% } else {
+  const curF = folders.find(function (f) { return f.path === folder; });
+  const qs = function (o) { const p = Object.assign({ folder: folder, q: q || '' }, o); return '/mail?' + Object.keys(p).filter(function (k) { return p[k] !== '' && p[k] != null; }).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&'); };
+  const who = function (m) { const sent = kindOf(curF || {}) === '\\Sent' || kindOf(curF || {}) === '\\Drafts'; if (sent) { const t = (m.to || [])[0]; return 'To: ' + (t ? (t.name || t.address) : '—'); } return m.from ? (m.from.name || m.from.address) : '(unknown)'; };
+  const when = function (d) { if (!d) return ''; const x = new Date(d); const now = new Date(); return x.toDateString() === now.toDateString() ? x.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+  const kb = function (n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; };
+%>
+<% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
+<div class="mx">
+  <aside class="mx-side card">
+    <a href="/mail/compose" class="btn" style="width:100%;justify-content:center">✎ Compose</a>
+    <div class="mx-box" title="HR mailbox"><%= box.address %></div>
+    <nav class="mx-folders">
+      <% folders.forEach(function (f) { %>
+        <a href="<%= '/mail?folder=' + encodeURIComponent(f.path) %>" class="<%= f.path === folder ? 'on' : '' %>"><span class="grow"><%= labelOf(f) %></span><% if (f.unreadCount && kindOf(f) !== '\\Sent' && kindOf(f) !== '\\Trash') { %><b><%= f.unreadCount %></b><% } %></a>
+      <% }) %>
+    </nav>
+  </aside>
+
+  <section class="mx-list card">
+    <form class="mx-search" method="get" action="/mail">
+      <input type="hidden" name="folder" value="<%= folder %>">
+      <input type="search" name="q" value="<%= q %>" placeholder="Search <%= curF ? labelOf(curF) : folder %>…">
+      <% if (q) { %><a href="<%= qs({ q: '' }) %>" class="small">Clear</a><% } %>
+    </form>
+    <% if (!list.length) { %><div class="empty-s"><%= q ? 'No mail matches your search.' : 'No mail here.' %></div><% } %>
+    <% list.forEach(function (m) { %>
+      <a href="<%= qs({ uid: m.uid, page: pagination && pagination.page > 1 ? pagination.page : '' }) %>" class="mx-i <%= m.unseen ? 'new' : '' %> <%= msg && msg.uid === m.uid ? 'on' : '' %>">
+        <div class="mx-i1"><span class="grow"><%= who(m) %></span><small><%= when(m.date) %></small></div>
+        <div class="mx-i2"><%= m.subject || '(no subject)' %><% if ((m.attachments || []).some(function (a) { return !a.inline; })) { %> <span title="Attachment">📎</span><% } %><% if ((m.flags || []).indexOf('\\Flagged') >= 0) { %> <span class="txt-red">★</span><% } %></div>
+      </a>
+    <% }) %>
+    <% if (pagination && pagination.totalPages > 1) { %>
+    <div class="mx-pg">
+      <% if (pagination.page > 1) { %><a href="<%= qs({ page: pagination.page - 1 }) %>">‹ Newer</a><% } else { %><span></span><% } %>
+      <small><%= pagination.page %> / <%= pagination.totalPages %> · <%= pagination.total %> mails</small>
+      <% if (pagination.page < pagination.totalPages) { %><a href="<%= qs({ page: pagination.page + 1 }) %>">Older ›</a><% } else { %><span></span><% } %>
+    </div>
+    <% } %>
+  </section>
+
+  <section class="mx-read card">
+    <% if (!msg) { %>
+      <div class="empty-s" style="padding:80px 0">Select a mail to read it.</div>
+    <% } else { const atts = (msg.attachments || []).filter(function (a) { return !a.inline; }); const flagged = (msg.flags || []).indexOf('\\Flagged') >= 0; %>
+      <div class="mx-acts">
+        <a class="btn btn-sm" href="/mail/compose?mode=reply&uid=<%= msg.uid %>&folder=<%= encodeURIComponent(folder) %>">↩ Reply</a>
+        <a class="btn btn-sm btn-light" href="/mail/compose?mode=replyall&uid=<%= msg.uid %>&folder=<%= encodeURIComponent(folder) %>">Reply all</a>
+        <a class="btn btn-sm btn-light" href="/mail/compose?mode=forward&uid=<%= msg.uid %>&folder=<%= encodeURIComponent(folder) %>">Forward ↪</a>
+        <span class="grow"></span>
+        <form method="post" action="/mail/<%= msg.uid %>/action" class="inline"><%- csrfField %><input type="hidden" name="folder" value="<%= folder %>"><input type="hidden" name="action" value="flag"><input type="hidden" name="on" value="<%= flagged ? '0' : '1' %>"><button class="btn btn-sm btn-light" title="<%= flagged ? 'Remove star' : 'Star' %>"><%= flagged ? '★' : '☆' %></button></form>
+        <form method="post" action="/mail/<%= msg.uid %>/action" class="inline"><%- csrfField %><input type="hidden" name="folder" value="<%= folder %>"><button class="btn btn-sm btn-light" name="action" value="unread">Mark unread</button></form>
+        <% if (folders.length > 1) { %>
+        <form method="post" action="/mail/<%= msg.uid %>/action" class="inline"><%- csrfField %><input type="hidden" name="folder" value="<%= folder %>"><input type="hidden" name="action" value="move">
+          <select name="to" onchange="if (this.value) this.form.submit()" style="width:auto;height:30px;font-size:12.5px"><option value="">Move to…</option><% folders.forEach(function (f) { if (f.path !== folder) { %><option value="<%= f.path %>"><%= labelOf(f) %></option><% } }) %></select></form>
+        <% } %>
+        <form method="post" action="/mail/<%= msg.uid %>/action" class="inline" data-confirm="<%= kindOf(curF || {}) === '\\Trash' ? 'Delete this mail permanently?' : 'Move this mail to Trash?' %>"><%- csrfField %><input type="hidden" name="folder" value="<%= folder %>"><button class="btn btn-sm btn-light" name="action" value="delete" title="Delete">🗑</button></form>
+      </div>
+      <h2 class="mx-subj"><%= msg.subject || '(no subject)' %></h2>
+      <div class="mx-meta">
+        <div><b><%= msg.from ? (msg.from.name || msg.from.address) : '(unknown)' %></b> <span class="muted">&lt;<%= msg.from ? msg.from.address : '' %>&gt;</span>
+          <% if (msg.emp) { %> <a href="/employees/<%= msg.emp.id %>" class="badge badge-blue"><%= msg.emp.full_name %> · <%= msg.emp.emp_code %></a><% } else if (msg.cand) { %> <a href="/candidates/<%= msg.cand.id %>" class="badge badge-amber">Candidate: <%= msg.cand.name %></a><% } %></div>
+        <div class="muted small">To: <%= (msg.to || []).map(fmtAddr).join(', ') %><% if ((msg.cc || []).length) { %> · Cc: <%= msg.cc.map(fmtAddr).join(', ') %><% } %> · <%= u.fdatetime(msg.date) %></div>
+      </div>
+      <% if (atts.length) { %>
+      <div class="mx-atts">
+        <% atts.forEach(function (a) { const viewable = /^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/i.test(a.contentType || ''); %>
+          <a href="/mail/att/<%= msg.uid %>/<%= encodeURIComponent(a.id) %>?folder=<%= encodeURIComponent(folder) %><%= viewable ? '&view=1' : '' %>" target="_blank" rel="noopener" class="mx-att">📎 <%= a.filename || 'attachment' %> <small><%= kb(a.sizeBytes || 0) %></small></a>
+        <% }) %>
+      </div>
+      <% } %>
+      <% if (msg.html) { %>
+        <iframe class="mx-body" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="<%= '<!doctype html><html><head><meta charset=utf-8><base target=_blank><style>body{font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222;margin:8px;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>' + msg.html + '</body></html>' %>"></iframe>
+      <% } else { %>
+        <pre class="mx-text"><%= msg.text %></pre>
+      <% } %>
+    <% } %>
+  </section>
+</div>
+<% } %>
+<%- include('../partials/footer') %>

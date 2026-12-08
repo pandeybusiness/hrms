@@ -65,6 +65,7 @@ const locals = ah(async (req, res, next) => {
       onboarding: await db.val("SELECT COUNT(*) FROM employees WHERE status = 'onboarding' AND onboarding_status = 'submitted'"),
       applied: await db.val("SELECT COUNT(*) FROM candidates WHERE status = 'applied'"),
       tickets: await db.val("SELECT COUNT(*) FROM tickets WHERE status = 'open'"),
+      mail: require('./hostinger').unreadCount(),
     };
   }
   // reporting managers: team size + leave requests waiting for them
@@ -102,7 +103,8 @@ function requireLogin(req, res, next) {
     return res.redirect('/login');
   }
   if (req.session.user.must_change_password && !['/profile', '/profile/password', '/logout'].includes(req.path)) {
-    flash(req, 'warning', 'Please set a new password to continue.');
+    // the /profile page opens a "Set a new password" popup that cannot be skipped
+    if (req.path.startsWith('/api/')) return res.status(403).json({ ok: false, message: 'Please set a new password first.', redirect: '/profile' });
     return res.redirect('/profile');
   }
   next();

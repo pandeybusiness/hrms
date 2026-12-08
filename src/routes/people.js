@@ -163,7 +163,9 @@ async function loadEmp(id) {
 router.get('/employees/:id', ah(async (req, res) => {
   const emp = await loadEmp(req.params.id);
   if (!emp) return res.redirect('/employees');
-  const tab = ['profile', 'documents', 'salary', 'onboarding', 'account', 'leaves', 'exit'].includes(req.query.tab) ? req.query.tab : 'profile';
+  const isAdmin = req.session.user.role === 'admin';
+  let tab = ['profile', 'documents', 'salary', 'onboarding', 'account', 'assets', 'mail', 'leaves', 'exit'].includes(req.query.tab) ? req.query.tab : 'profile';
+  if (tab === 'mail' && !isAdmin) tab = 'profile';
   const departments = await db.q('SELECT * FROM departments ORDER BY name');
   const docs = await db.q("SELECT id, doc_type, original_name, size, uploaded_by, created_at, mime FROM files WHERE owner_type = 'employee' AND owner_id = ? ORDER BY created_at DESC", [emp.id]);
   const salary = await db.row('SELECT * FROM salary_structures WHERE employee_id = ?', [emp.id]);
@@ -175,7 +177,59 @@ router.get('/employees/:id', ah(async (req, res) => {
   const photo = docs.find((d) => d.doc_type === 'Passport size photo' || d.doc_type === 'Photo');
   const slipPreview = salary ? await svc.computeSlip(salary, U.ymd().slice(0, 7)) : null;
   const locations = await db.q('SELECT id, name, radius_m FROM work_locations WHERE active = 1 ORDER BY name');
+  // Logins & email tab: Hostinger mailbox + shared logins; Assets tab: assigned + in stock
+  const mb = require('../mailboxes');
+  const access = tab === 'account' ? {
+    configured: await mb.configured(), suggestion: await mb.suggestion(emp), webmail: await require('../settings').get('webmail_url'),
+    shares: await db.q('SELECT * FROM credential_shares WHERE employee_id = ? ORDER BY id DESC LIMIT 30', [emp.id]),
+  } : null;
+  const empAssets = tab === 'assets' ? {
+    mine: await db.q("SELECT * FROM assets WHERE employee_id = ? AND status = 'assigned' ORDER BY category, name", [emp.id]),
+    stock: await db.q("SELECT id, name, category, asset_code, serial_no, mobile_no FROM assets WHERE status = 'available' ORDER BY category, name"),
+    history: await db.q('SELECT h.*, a.name, a.category FROM asset_history h JOIN assets a ON a.id = h.asset_id WHERE h.employee_id = ? ORDER BY h.id DESC LIMIT 30', [emp.id]),
+  } : null;
+  // Overview strip: this month's attendance, documents, assets, mailbox
+  const month = U.ymd().slice(0, 7);
+  const attRows = await db.q('SELECT status, COUNT(*) n, SUM(late_min > 0) late, AVG(work_min) avg_min FROM attendance WHERE employee_id = ? AND att_date >= ? AND att_date <= ? GROUP BY status', [emp.id, month + '-01', U.ymd()]);
+  const att = { present: 0, absent: 0, half_day: 0, wfh: 0, leave: 0, lwp: 0, late: 0, mins: 0, worked: 0 };
+  attRows.forEach((r) => { att[r.status] = Number(r.n); att.late += Number(r.late) || 0; if (r.avg_min && ['present', 'wfh', 'half_day'].includes(r.status)) { att.mins += Number(r.avg_min) * Number(r.n); att.worked += Number(r.n); } });
+  att.avgHours = att.worked ? Math.round((att.mins / att.worked / 60) * 10) / 10 : 0;
+  att.today = await db.row('SELECT status, check_in, check_out FROM attendance WHERE employee_id = ? AND att_date = ?', [emp.id, U.ymd()]);
+  const assetCount = Number(await db.val("SELECT COUNT(*) FROM assets WHERE employee_id = ? AND status = 'assigned'", [emp.id]));
+  const H = require('../hostinger');
+  let mailInfo = null;
+  if (isAdmin && emp.email) {
+    try {
+      const box = await H.boxFor(emp.email);
+      if (box) mailInfo = { box, stats: await H.boxStats(box) };
+    } catch (e) { mailInfo = { error: e.message }; }
+  }
+  // Mail tab (admin only): the employee's Inbox / Sent, read-only
+  let mailView = null;
+  if (tab === 'mail') {
+    mailView = { error: mailInfo && mailInfo.error, list: [], pagination: null, msg: null, which: req.query.f === 'sent' ? 'sent' : 'in', q: U.str(req.query.q, 200) };
+    if (mailInfo && mailInfo.box) {
+      const folder = mailView.which === 'sent' ? mailInfo.stats.sentPath || 'INBOX.Sent' : 'INBOX';
+      mailView.folder = folder;
+      const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+      try {
+        ({ list: mailView.list, pagination: mailView.pagination } = mailView.q ? await H.search(mailInfo.box, folder, mailView.q, page, 25) : await H.messages(mailInfo.box, folder, page, 25));
+        const uid = U.intOrNull(req.query.uid);
+        if (uid) {
+          mailView.msg = await H.message(mailInfo.box, folder, uid);
+          if (mailView.msg) {
+            const t = await H.messageText(mailInfo.box, folder, uid);
+            mailView.msg.html = t.html || '';
+            mailView.msg.text = t.text || '';
+            // reading here must not change what the employee sees: keep it unread if it was unread
+            if (mailView.msg.unseen) await H.setFlags(mailInfo.box, folder, uid, [], ['\\Seen']).catch(() => {});
+          }
+        }
+      } catch (e) { mailView.error = e.message; }
+    }
+  }
   res.render('employees/view', {
+    access, empAssets, today: U.ymd(), att, assetCount, mailInfo, mailView, isAdmin,
     title: `${emp.full_name} (${emp.emp_code})`, emp, tab, departments, designations: await svc.designationList(), managers: (await svc.managerList()).filter((m) => m.id !== emp.id), docs, salary, account, balances, leaves, checklist, CHECKLIST, photo, slipPreview, locations, shifts: await db.q('SELECT id, name, start_time, end_time, is_default FROM shifts WHERE active = 1 ORDER BY is_default DESC, name'),
     onboardingLink: emp.onboarding_token ? `${svc.baseUrl(req)}/onboard/${emp.onboarding_token}` : null,
   });
@@ -261,7 +315,8 @@ router.post('/employees/:id/checklist', ah(async (req, res) => {
 router.post('/employees/:id/activate', ah(async (req, res) => {
   try {
     const r = await svc.activateEmployee(Number(req.params.id), req);
-    flash(req, 'success', r.tempPass ? `Employee activated. Login ${r.loginEmail} created and welcome email sent (temporary password: ${r.tempPass}).` : 'Employee activated.');
+    flash(req, 'success', (r.tempPass ? `Employee activated. Login ${r.loginEmail} created and welcome email sent (temporary password: ${r.tempPass}).` : 'Employee activated.') + (r.mailbox ? ` Official email ${r.mailbox.address} created${r.mailbox.mail && r.mailbox.mail.ok ? ' and emailed to the personal email' : ''}.` : ''));
+    if (r.mailboxError) flash(req, 'error', `Official email ID was not created: ${r.mailboxError}`);
   } catch (e) {
     flash(req, 'error', e.message);
   }
@@ -285,6 +340,46 @@ router.post('/employees/:id/send-onboarding', ah(async (req, res) => {
   res.redirect(`/employees/${req.params.id}?tab=onboarding`);
 }));
 
+/* ---------- official email ID (Hostinger) + sending logins ---------- */
+router.post('/employees/:id/mailbox', ah(async (req, res) => {
+  const emp = await loadEmp(req.params.id);
+  if (!emp) return res.redirect('/employees');
+  const mb = require('../mailboxes');
+  const b = req.body;
+  const by = req.session.user.name;
+  try {
+    if (b.action === 'create') {
+      const r = await mb.createFor(emp, { localPart: U.str(b.local_part, 50), password: String(b.password || '').slice(0, 50), notify: ['personal', 'both', 'none'].includes(b.notify) ? b.notify : 'personal', by });
+      flash(req, 'success', `Official email ${r.address} created.` + (r.mail ? (r.mail.ok ? ' Login details emailed to the employee.' : ` Email to employee failed: ${r.mail.error}`) : ''));
+    } else if (b.action === 'resend') {
+      const r = await mb.resendFor(emp, { password: String(b.password || '').slice(0, 50), reset: !!b.reset, to: ['personal', 'official', 'both'].includes(b.to) ? b.to : 'personal', extra: U.str(b.extra, 190), by });
+      flash(req, r.ok ? 'success' : 'error', r.ok ? `Email ID details sent${b.reset ? ' (mailbox password changed)' : ''}.` : `Could not send: ${r.error}`);
+    } else if (b.action === 'lock') {
+      await mb.lockFor(emp);
+      flash(req, 'success', `Mailbox ${emp.email} locked – the employee can no longer log in. Mail is kept. Send the email ID details with a new password to unlock.`);
+    } else if (b.action === 'delete' && req.session.user.role === 'admin') {
+      if (String(b.confirm || '').trim().toLowerCase() !== String(emp.email || '').toLowerCase()) throw new Error('Type the email ID exactly to confirm deleting the mailbox.');
+      await mb.deleteFor(emp);
+      flash(req, 'success', `Mailbox ${emp.email} deleted on Hostinger.`);
+    }
+  } catch (e) {
+    flash(req, 'error', e.message);
+  }
+  res.redirect(`/employees/${emp.id}?tab=account`);
+}));
+
+router.post('/employees/:id/credentials', ah(async (req, res) => {
+  const emp = await loadEmp(req.params.id);
+  if (!emp) return res.redirect('/employees');
+  try {
+    const r = await require('../mailboxes').shareCredentials(emp, req.body, req.session.user.name);
+    flash(req, r.ok ? 'success' : 'error', r.ok ? `${U.str(req.body.system_name, 100)} login sent to ${r.to.join(', ')}.` : `Could not send: ${r.error}`);
+  } catch (e) {
+    flash(req, 'error', e.message);
+  }
+  res.redirect(`/employees/${emp.id}?tab=account`);
+}));
+
 router.post('/employees/:id/account', ah(async (req, res) => {
   const emp = await loadEmp(req.params.id);
   if (!emp) return res.redirect('/employees');
@@ -300,14 +395,14 @@ router.post('/employees/:id/account', ah(async (req, res) => {
     await db.insert('users', { name: emp.full_name, email, password_hash: bcrypt.hashSync(pass, 10), role, employee_id: emp.id, active: 1, must_change_password: 1 });
     mailer.queueTemplate('welcome', [...new Set([email, emp.personal_email].filter(U.isEmail))], {
       candidate_name: emp.full_name, emp_code: emp.emp_code, login_email: email, temp_password: pass, login_url: `${svc.baseUrl(req)}/login`,
-    });
+    }, { sender: 'noreply', redact: [pass] });
     flash(req, 'success', `Login created for ${email}. Temporary password: ${pass} (also emailed).`);
   } else if (acct && action === 'reset') {
     const pass = U.tempPassword();
     await db.update('users', { password_hash: bcrypt.hashSync(pass, 10), must_change_password: 1 }, acct.id);
     mailer.queueTemplate('welcome', [...new Set([acct.email, emp.personal_email].filter(U.isEmail))], {
       candidate_name: emp.full_name, emp_code: emp.emp_code, login_email: acct.email, temp_password: pass, login_url: `${svc.baseUrl(req)}/login`,
-    });
+    }, { sender: 'noreply', redact: [pass] });
     flash(req, 'success', `Password reset. Temporary password: ${pass} (also emailed).`);
   } else if (acct && action === 'toggle') {
     await db.update('users', { active: acct.active ? 0 : 1 }, acct.id);

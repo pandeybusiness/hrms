@@ -1,0 +1,31 @@
+<%- include('../partials/header') %>
+<p style="margin:0 0 12px"><a href="<%= c.uid ? '/mail?folder=' + encodeURIComponent(c.folder) + '&uid=' + c.uid : '/mail' %>">← Back to mail</a></p>
+<div class="card" style="max-width:900px">
+  <div class="card-h"><h2><%= c.mode === 'new' ? 'New mail' : c.mode === 'forward' ? 'Forward' : c.mode === 'replyall' ? 'Reply all' : 'Reply' %></h2><span class="muted small">From: <b><%= box.address %></b></span></div>
+  <form method="post" action="/mail/send" enctype="multipart/form-data" id="mxForm">
+    <%- csrfField %>
+    <input type="hidden" name="mode" value="<%= c.mode %>"><input type="hidden" name="uid" value="<%= c.uid || '' %>"><input type="hidden" name="folder" value="<%= c.folder %>">
+    <div class="f"><label>To</label><input type="text" name="to" value="<%= c.to %>" list="mxPeople" required placeholder="name@example.com, another@example.com" autocomplete="off"></div>
+    <details <%= c.cc ? 'open' : '' %> class="mb"><summary class="small muted" style="cursor:pointer">Cc / Bcc</summary>
+      <div class="grid g2 mt">
+        <div class="f"><label>Cc</label><input type="text" name="cc" value="<%= c.cc %>" list="mxPeople" autocomplete="off"></div>
+        <div class="f"><label>Bcc</label><input type="text" name="bcc" list="mxPeople" autocomplete="off"></div>
+      </div>
+    </details>
+    <datalist id="mxPeople"><% people.forEach(function (p) { if (p.email) { %><option value="<%= p.email %>"><%= p.full_name %></option><% } if (p.personal_email && p.personal_email !== p.email) { %><option value="<%= p.personal_email %>"><%= p.full_name %> (personal)</option><% } }) %></datalist>
+    <div class="f"><label>Subject</label><input type="text" name="subject" value="<%= c.subject %>" maxlength="250"></div>
+    <div class="f"><label>Message</label><textarea name="body" rows="12" maxlength="100000" autofocus><%= c.body %></textarea></div>
+    <% if (c.quote) { %>
+    <details class="mb"><summary class="small muted" style="cursor:pointer"><%= c.mode === 'forward' ? 'Forwarded message' : 'Quoted message' %> (included below your text)</summary>
+      <textarea name="quote" rows="8" class="mt" style="font-size:12.5px;color:#555"><%= c.quote %></textarea></details>
+    <% } %>
+    <% if (c.attachments.length) { %>
+    <div class="f"><label>Original attachments</label>
+      <% c.attachments.forEach(function (a) { %><label class="check small"><input type="checkbox" name="keep" value="<%= a.id %>" checked> 📎 <%= a.filename || 'attachment' %></label><% }) %></div>
+    <% } %>
+    <div class="f"><label>Attach files <small class="muted">(up to 10 files, 10 MB each)</small></label><input type="file" name="files" multiple></div>
+    <div class="form-actions"><button class="btn" id="mxSend">Send</button><a href="/mail" class="btn btn-light">Discard</a></div>
+  </form>
+</div>
+<script>document.getElementById('mxForm').addEventListener('submit', function () { var b = document.getElementById('mxSend'); setTimeout(function () { b.disabled = true; b.textContent = 'Sending…'; }, 0); });</script>
+<%- include('../partials/footer') %>

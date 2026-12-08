@@ -153,6 +153,31 @@ ${BTN('{{link}}', 'Review Request')}${SIGN}`,
     subject: 'Offer {{status}}: {{candidate_name}} ({{designation}})',
     body: `<p><strong>{{candidate_name}}</strong> has <strong>{{status}}</strong> the offer for <strong>{{designation}}</strong>.</p><p>Remarks: {{remarks}}</p><p>{{extra}}</p>${BTN('{{link}}', 'Open in HRMS')}`,
   },
+  mailbox_created: {
+    label: 'Employee: official email ID created',
+    subject: 'Your official email ID at {{company_name}}: {{mailbox_address}}',
+    body: `<p>Dear {{employee_name}},</p><p>Your official {{company_name}} email account is ready. Please use it for all work communication.</p>
+${INFO([['Email ID', '{{mailbox_address}}'], ['Password', '{{mailbox_password}}'], ['Webmail', '<a href="{{webmail_url}}" style="color:#1f3b63">{{webmail_url}}</a>']])}
+<p>Please change the password after your first login (Webmail → Settings → Password) and do not share it with anyone.</p>
+<p style="font-size:12px;color:#6b7280">Phone / Outlook setup: IMAP imap.hostinger.com (993, SSL) · SMTP smtp.hostinger.com (465, SSL) · username = your full email ID.</p>
+${BTN('{{webmail_url}}', 'Open Webmail')}${SIGN}`,
+  },
+  password_reset: {
+    label: 'Account: reset password link',
+    subject: 'Reset your {{company_name}} HRMS password',
+    body: `<p>Dear {{employee_name}},</p><p>We received a request to reset the password of your HRMS account <strong>{{login_email}}</strong>. Click the button below to set a new password. The link works for 30 minutes and can be used once.</p>
+${BTN('{{reset_link}}', 'Set New Password')}
+<p>If you did not ask for this, ignore this email – your password stays the same.</p>${SIGN}
+${SMALL('Link: <a href="{{reset_link}}" style="color:#1f3b63;word-break:break-all">{{reset_link}}</a>')}`,
+  },
+  credentials_share: {
+    label: 'Employee: login details (CRM / tools)',
+    subject: 'Your {{system_name}} login details',
+    body: `<p>Dear {{employee_name}},</p><p>Your <strong>{{system_name}}</strong> account has been set up. Your login details are below.</p>
+${INFO([['Login at', '{{system_url}}'], ['User ID', '{{username}}'], ['Password', '{{password}}']])}
+<p>{{note}}</p>
+<p>Please keep these details confidential. Change the password after your first login if the system allows it.</p>${SIGN}`,
+  },
   hr_onboarding_submitted: {
     label: 'HR: onboarding form submitted',
     subject: 'Onboarding form submitted: {{candidate_name}} ({{emp_code}})',
@@ -177,26 +202,31 @@ ${logo ? `<div style="margin-bottom:6px">${logo}</div>` : `<b style="color:#555"
 </div></body></html>`;
 }
 
-let transport = null;
-let transportKey = '';
-async function getTransport() {
+const transports = {};
+/** SMTP transport for the main sender, or the no-reply sender (same SMTP server, its own mailbox login). */
+async function getTransport(noreply = false) {
   const s = await settings.all();
-  const key = [s.smtp_host, s.smtp_port, s.smtp_secure, s.smtp_user, s.smtp_pass].join('|');
-  if (!transport || key !== transportKey) {
+  const user = noreply ? s.noreply_email : s.smtp_user;
+  const pass = noreply ? s.noreply_pass : s.smtp_pass;
+  const key = [s.smtp_host, s.smtp_port, s.smtp_secure, user, pass].join('|');
+  const slot = noreply ? 'noreply' : 'main';
+  if (!transports[slot] || transports[slot].key !== key) {
     const port = parseInt(s.smtp_port || '465', 10);
-    transport = nodemailer.createTransport({
+    transports[slot] = { key, t: nodemailer.createTransport({
       host: s.smtp_host,
       port,
       secure: s.smtp_secure === 'ssl',
       requireTLS: s.smtp_secure === 'tls',
-      auth: s.smtp_user ? { user: s.smtp_user, pass: s.smtp_pass } : undefined,
+      auth: user ? { user, pass } : undefined,
       connectionTimeout: 20000,
       greetingTimeout: 15000,
-    });
-    transportKey = key;
+    }) };
   }
-  return transport;
+  return transports[slot].t;
 }
+
+/** Is the no-reply sender set up? */
+const hasNoreply = (s) => !!(s.noreply_email && s.noreply_pass && isEmail(s.noreply_email));
 
 async function log(to, subject, template, status, error, body) {
   try {
@@ -209,19 +239,23 @@ async function log(to, subject, template, status, error, body) {
 }
 
 /** Send a raw HTML email. Returns {ok, error}. Never throws. */
-async function sendMail({ to, cc, subject, html, template, attachments }) {
+async function sendMail({ to, cc, subject, html, template, attachments, redact, sender }) {
+  // secrets (passwords) are masked in the Email Log copy; the recipient still gets them
+  const logHtml = (redact || []).filter((x) => x && String(x).length >= 3).reduce((h, x) => h.split(esc(String(x))).join('••••••').split(String(x)).join('••••••'), html);
   const recipients = (Array.isArray(to) ? to : [to]).filter(isEmail);
   if (!recipients.length) return { ok: false, error: 'No valid recipient' };
   const s = await settings.all();
   if (s.mail_enabled !== '1' || !s.smtp_host || !s.smtp_user) {
-    await log(recipients.join(', '), subject, template, 'skipped', 'Email is disabled or SMTP not configured (Settings → Email)', html);
+    await log(recipients.join(', '), subject, template, 'skipped', 'Email is disabled or SMTP not configured (Settings → Email)', logHtml);
     return { ok: false, error: 'Email not configured' };
   }
   try {
-    const t = await getTransport();
+    const nr = sender === 'noreply' && hasNoreply(s);
+    const t = await getTransport(nr);
     await t.sendMail({
-      from: { name: s.mail_from_name || s.company_name, address: s.mail_from_email || s.smtp_user },
-      replyTo: s.hr_email || undefined,
+      from: nr ? { name: s.noreply_name || s.mail_from_name || s.company_name, address: s.noreply_email } : { name: s.mail_from_name || s.company_name, address: s.mail_from_email || s.smtp_user },
+      replyTo: nr ? undefined : s.hr_email || undefined,
+      headers: nr ? { 'Auto-Submitted': 'auto-generated' } : undefined,
       to: recipients,
       cc: (cc || []).filter(isEmail),
       subject,
@@ -229,11 +263,11 @@ async function sendMail({ to, cc, subject, html, template, attachments }) {
       attachments: attachments || undefined,
       text: html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&'),
     });
-    await log(recipients.join(', '), subject, template, 'sent', null, html);
+    await log(recipients.join(', '), subject, template, 'sent', null, logHtml);
     return { ok: true };
   } catch (e) {
     console.error('Mail error:', e.message);
-    await log(recipients.join(', '), subject, template, 'failed', e.message, html);
+    await log(recipients.join(', '), subject, template, 'failed', e.message, logHtml);
     return { ok: false, error: e.message };
   }
 }
@@ -259,7 +293,7 @@ async function renderTemplate(key, vars = {}, override) {
 /** Send a named template. vars are HTML-escaped. */
 async function sendTemplate(key, to, vars = {}, opts = {}) {
   const { subject, html } = await renderTemplate(key, vars);
-  return sendMail({ to, cc: opts.cc, subject, html, template: key, attachments: opts.attachments });
+  return sendMail({ to, cc: opts.cc, subject, html, template: key, attachments: opts.attachments, redact: opts.redact, sender: opts.sender });
 }
 
 /** Sample values used to preview templates in Settings. */
@@ -271,6 +305,8 @@ const SAMPLE_VARS = {
   designation: 'Academic Counsellor', ctc_annual: '₹3,84,000.00', joining_date: '15 Dec 2026', expiry_date: '12 Dec 2026', offer_link: 'https://hrms.custin.in/offer/sample',
   emp_code: 'IE0001', onboarding_link: 'https://hrms.custin.in/onboard/sample', login_email: 'ravi@example.com', temp_password: 'Temp@1234', login_url: 'https://hrms.custin.in/login',
   employee_name: 'Ravi Kumar', leave_type: 'Casual Leave', from_date: '10 Dec 2026', to_date: '11 Dec 2026', days: '2', status: 'approved', note: 'Enjoy your time off.',
+  mailbox_address: 'ravi.kumar@custin.in', mailbox_password: 'Ravi@3210', webmail_url: 'https://mail.hostinger.com',
+  reset_link: 'https://hrms.custin.in/reset/sample', system_name: 'CRM', system_url: 'https://crm.example.com', username: 'ravi.kumar', password: 'Crm@12345',
   subject: 'Salary slip not visible', category: 'Payroll / salary',
   check_in: '10:02', counts_as: 'Half day', count: '2', list: 'Ravi Kumar (in 10:02) · Priya Sharma (in 09:55)',
   month: 'November 2026', net_pay: '₹29,450.00', payslip_link: 'https://hrms.custin.in/payslip/1', link: 'https://hrms.custin.in/', remarks: 'Looking forward to joining', extra: 'Employee ID IE0001 has been generated.',

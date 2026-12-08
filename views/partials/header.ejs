@@ -74,13 +74,14 @@
       { label: 'Leave & Attendance', items: la },
       { label: 'Company', items: [L('/departments', 'Departments', 'building'), L('/designations', 'Designations', 'list'), L('/policies', 'Policies & Documents', 'file'), L('/assets', 'Assets', 'phone'), L('/helpdesk', 'Helpdesk', 'help', { badge: nc.tickets })] }] });
     M.push({ key: 'payroll', label: 'Payroll', icon: 'rupee', sections: [{ label: 'Payroll', items: [L('/payroll', 'Payroll Runs', 'rupee'), L('/payroll/adjustments', 'Loans & Adjustments', 'list')] }] });
+    M.push({ key: 'mail', label: 'Mail', icon: 'mail', sections: [{ label: 'HR Mail', items: [L('/mail', 'HR Inbox', 'mail', { badge: nc.mail }), L('/mail/compose', 'Compose', 'edit')] }] });
     M.push({ key: 'reports', label: 'Reports', icon: 'chart', sections: [{ label: 'Reports', items: [L('/reports', 'All Reports', 'chart')] }] });
     const adm = [];
     if (user.role === 'admin') adm.push(L('/users', 'Users & Roles', 'shield'), L('/settings', 'Settings', 'settings', { also: ['/audit-log'] }));
     adm.push(L('/email-log', 'Email Log', 'mail'));
     M.push({ key: 'admin', label: 'Admin', icon: 'settings', sections: [{ label: 'Administration', items: adm }] });
   }
-  if (locals.allowedModules) { for (let i = M.length - 1; i >= 0; i--) { if (['hiring', 'core', 'payroll', 'reports'].indexOf(M[i].key) >= 0 && allowedModules.indexOf(M[i].key) < 0) M.splice(i, 1); } }
+  if (locals.allowedModules) { for (let i = M.length - 1; i >= 0; i--) { if (['hiring', 'core', 'payroll', 'mail', 'reports'].indexOf(M[i].key) >= 0 && allowedModules.indexOf(M[i].key) < 0) M.splice(i, 1); } }
   M.push({ key: 'me', label: isStaff ? 'My Space' : 'Home', icon: isStaff ? 'user' : 'home', sections: [{ label: 'My Space', items: (isStaff ? [] : [L('/', 'Dashboard', 'home')]).concat(mine) }] });
   // active page = longest matching href (so /attendance/regularizations beats /attendance)
   let best = null, bestLen = -1;
@@ -96,7 +97,7 @@
   const bell = [
     ['Leave requests waiting for HR', nc.leaves, '/leaves'], ['Regularization requests', nc.regs, '/attendance/regularizations'],
     ['Onboarding forms submitted', nc.onboarding, '/onboarding'], ['New job applications', nc.applied, '/candidates'],
-    ['Open helpdesk tickets', nc.tickets, '/helpdesk'],
+    ['Open helpdesk tickets', nc.tickets, '/helpdesk'], ['Unread HR mail', nc.mail, '/mail'],
   ].filter(function (x) { return Number(x[1]) > 0; });
   if (locals.myTeam && myTeam.waiting) bell.unshift(['Requests from your team', myTeam.waiting, '/me/team']);
   const bellN = bell.reduce(function (t, x) { return t + Number(x[1]); }, 0);

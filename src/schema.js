@@ -460,6 +460,28 @@ const TABLES = [
     acked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (policy_id, employee_id)
   ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS password_resets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    ip VARCHAR(45) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_token (token_hash), INDEX(user_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS credential_shares (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    label VARCHAR(100) NOT NULL,
+    system_url VARCHAR(255) NULL,
+    username VARCHAR(190) NULL,
+    sent_to VARCHAR(255) NOT NULL,
+    status VARCHAR(12) NOT NULL DEFAULT 'sent',
+    sent_by VARCHAR(120) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(employee_id)
+  ) ${T}`,
 ];
 
 const DEFAULT_OFFER_TEMPLATE = `<p style="text-align:right">Date: {{date}}</p>
@@ -545,6 +567,16 @@ const DEFAULT_SETTINGS = {
   missed_out_alert: '0',
   missed_out_alert_time: '10:00',
   gratuity_pct: '0',
+  // Hostinger mailboxes for employees
+  mailbox_local_pattern: 'first.last',
+  mailbox_pass_pattern: '{Name4}@{MOB4}',
+  mailbox_auto_create: '0',
+  webmail_url: 'https://mail.hostinger.com',
+  // lock the official mailbox (random password) the day after the last working day
+  mailbox_lock_on_exit: '1',
+  // separate no-reply sender for password resets and login details (Settings → Email)
+  noreply_email: '',
+  noreply_name: '',
 };
 
 /** Columns added after v1 (added only if missing, so it's safe on every start). */
@@ -588,6 +620,10 @@ const COLUMNS = [
   ['attendance', 'in_device', 'VARCHAR(160) NULL'],
   ['attendance', 'out_ip', 'VARCHAR(45) NULL'],
   ['attendance', 'out_device', 'VARCHAR(160) NULL'],
+  ['employees', 'mailbox_id', 'VARCHAR(40) NULL'],
+  ['employees', 'mailbox_created_at', 'DATETIME NULL'],
+  ['assets', 'mobile_no', 'VARCHAR(20) NULL'],
+  ['employees', 'mailbox_locked_at', 'DATETIME NULL'],
 ];
 
 async function addMissingColumns() {

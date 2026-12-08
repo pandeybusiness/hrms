@@ -71,6 +71,13 @@
       <div class="f"><label>From email</label><input type="email" name="mail_from_email" value="<%= s.mail_from_email %>" placeholder="Same as username"></div>
       <div class="f"><label>From name</label><input type="text" name="mail_from_name" value="<%= s.mail_from_name %>"></div>
     </div>
+    <h3 class="mt" style="font-size:15px">No-reply sender <small class="muted">(optional)</small></h3>
+    <p class="hint" style="margin-top:0">Password reset links, login details and email-ID details go from this address (e.g. noreply@indieducation.com). Same SMTP server as above, its own mailbox password. Leave empty to send everything from the main address.</p>
+    <div class="grid g3">
+      <div class="f"><label>No-reply email</label><input type="email" name="noreply_email" value="<%= s.noreply_email || '' %>" autocomplete="off" placeholder="noreply@yourdomain.com"></div>
+      <div class="f"><label>Its mailbox password</label><input type="password" name="noreply_pass" value="" autocomplete="new-password" placeholder="<%= s.noreply_pass ? '•••••••• (saved – leave blank to keep)' : '' %>"><% if (s.noreply_pass) { %><label class="check small"><input type="checkbox" name="clear_noreply" value="1"> Remove</label><% } %></div>
+      <div class="f"><label>Sender name</label><input type="text" name="noreply_name" value="<%= s.noreply_name || '' %>" placeholder="<%= s.company_name %> HRMS"></div>
+    </div>
     <label class="check mb"><input type="checkbox" name="mail_enabled" value="1" <%= s.mail_enabled === '1' ? 'checked' : '' %>> Email sending enabled</label>
     <button class="btn">Save email settings</button>
   </form>
@@ -91,6 +98,64 @@
   </div>
 </div>
 <script>window.MAIL_PROVIDERS = <%- JSON.stringify(MAIL_PROVIDERS) %>;</script>
+<% } %>
+
+<% if (tab === 'hostinger') { %>
+<div class="grid g-side">
+  <form method="post" action="/settings" class="card" autocomplete="off">
+    <%- csrfField %><input type="hidden" name="tab" value="hostinger">
+    <h2>1. Employee email IDs (Hostinger API)</h2>
+    <p class="muted small" style="margin-top:0">Lets HR create an official mailbox for an employee from their profile (Logins &amp; Email tab), or automatically when the employee is activated after hiring.</p>
+    <div class="f"><label>Hostinger API token <small class="muted">(hPanel → profile → API)</small></label>
+      <input type="password" name="hostinger_api_token" autocomplete="new-password" placeholder="<%= hg.hasApi ? '•••••••• saved – leave blank to keep' : 'Paste the API token' %>">
+      <% if (hg.hasApi) { %><label class="check small"><input type="checkbox" name="clear_hostinger_api_token" value="1"> Remove saved token</label><% } %></div>
+    <div class="f"><label>Email order (domain)</label>
+      <% if (hg.orders.length) { %>
+      <select name="hostinger_mail_order_id"><option value="">Select…</option>
+        <% hg.orders.forEach(function (o) { %><option value="<%= o.id %>" <%= s.hostinger_mail_order_id === String(o.id) ? 'selected' : '' %>><%= (o.domain && o.domain.name) || o.id %> · <%= o.plan && (o.plan.title || o.plan.name) ? (o.plan.title || o.plan.name) + ' · ' : '' %><%= o.seats ? o.seats + ' seats' : '' %> · <%= o.status %></option><% }) %>
+      </select>
+      <% } else { %>
+      <input type="text" name="hostinger_mail_order_id" value="<%= s.hostinger_mail_order_id || '' %>" placeholder="Saved token first – the domains then show here">
+      <% if (hg.ordersError) { %><div class="hint txt-red"><%= hg.ordersError %></div><% } %>
+      <% } %>
+      <% if (s.hostinger_mail_domain) { %><div class="hint">Mailboxes are created as <b>name@<%= s.hostinger_mail_domain %></b></div><% } %></div>
+    <div class="grid g2">
+      <div class="f"><label>Email ID format</label><select name="mailbox_local_pattern"><% Object.keys(hg.LOCAL_PATTERNS).forEach(function (k) { %><option value="<%= k %>" <%= s.mailbox_local_pattern === k ? 'selected' : '' %>><%= hg.LOCAL_PATTERNS[k] %></option><% }) %></select>
+        <div class="hint">Karan Rajput → <b><%= hg.sampleLocal %></b>@…</div></div>
+      <div class="f"><label>Default password pattern</label><input type="text" name="mailbox_pass_pattern" value="<%= s.mailbox_pass_pattern %>" maxlength="40">
+        <div class="hint">Karan Rajput, mobile …3914 → <b><%= hg.samplePass %></b><% if (hg.passProblems.length) { %> <span class="txt-red">(needs <%= hg.passProblems.join(', ') %>)</span><% } %></div></div>
+    </div>
+    <p class="hint" style="margin-top:-4px"><b>{NAME4}</b> = first 4 letters CAPITAL · <b>{Name4}</b> = Kara · <b>{name4}</b> = kara · <b>{MOB4}</b> = last 4 digits of mobile · <b>{YYYY}</b> = joining year. Hostinger needs a capital letter, a small letter, a number and a special character (8+ characters).</p>
+    <div class="f"><label>Webmail link sent to employees</label><input type="url" name="webmail_url" value="<%= s.webmail_url %>"></div>
+    <label class="check mb"><input type="checkbox" name="mailbox_auto_create" value="1" <%= s.mailbox_auto_create === '1' ? 'checked' : '' %>> Create the email ID automatically when an employee is activated (hired) and has no official email – the details go to their personal email</label>
+    <label class="check mb"><input type="checkbox" name="mailbox_lock_on_exit" value="1" <%= s.mailbox_lock_on_exit === '1' ? 'checked' : '' %>> Lock the official email automatically after the last working day (Separation). Hostinger has no 'suspend', so the password is changed to a random one; mail is kept for records</label>
+
+    <h2 class="mt">2. HR mailbox inside HRMS (Mail API)</h2>
+    <p class="muted small" style="margin-top:0">Shows the HR mailbox in HRMS (Mail menu): read, reply and compose without logging in to webmail.</p>
+    <div class="f"><label>Mail API token <small class="muted">(hPanel → Emails → your domain → Agentic Mail → API access)</small></label>
+      <input type="password" name="hostinger_mail_token" autocomplete="new-password" placeholder="<%= hg.hasMail ? '•••••••• saved – leave blank to keep' : 'Paste the Mail API token' %>">
+      <% if (hg.hasMail) { %><label class="check small"><input type="checkbox" name="clear_hostinger_mail_token" value="1"> Remove saved token</label><% } %>
+      <div class="hint">It is a different token from the one above. Give it access to the HR mailbox only – or to <b>all mailboxes</b> if admins should also see each employee's Inbox / Sent on their profile (Mail tab).</div></div>
+    <div class="f"><label>HR mailbox</label>
+      <% if (hg.boxes.length) { %>
+      <select name="hr_mailbox_id"><% hg.boxes.forEach(function (m) { %><option value="<%= m.resourceId %>" <%= s.hr_mailbox_id === m.resourceId ? 'selected' : '' %>><%= m.address %></option><% }) %></select>
+      <% } else { %><input type="hidden" name="hr_mailbox_id" value="<%= s.hr_mailbox_id || '' %>"><div class="muted small"><%= hg.boxesError || 'Save the Mail API token first.' %></div><% } %></div>
+    <button class="btn">Save Hostinger settings</button>
+  </form>
+  <div>
+    <div class="card small">
+      <h3>Setup steps</h3>
+      <ol style="padding-left:18px;margin:0">
+        <li>hPanel → profile icon → <b>API</b> → create a token → paste in box 1 → Save.</li>
+        <li>Select your <b>email domain</b> → Save. Check the ID format and password pattern.</li>
+        <li>hPanel → <b>Emails</b> → domain → <b>Agentic Mail → API access</b> → create a token for the HR mailbox → paste in box 2 → Save → select the HR mailbox → Save.</li>
+        <li>Open an employee → <b>Logins &amp; Email</b> tab → Create email ID.</li>
+      </ol>
+      <p class="mt">Tokens are saved on the server only and are never shown again. Each new mailbox uses one seat of your email plan.</p>
+    </div>
+    <% if (hg.orders.length) { %><div class="card small"><h3>Connected ✔</h3><p><%= hg.orders.length %> email order(s) found.</p></div><% } %>
+  </div>
+</div>
 <% } %>
 
 <% if (tab === 'attendance') { %>

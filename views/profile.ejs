@@ -36,4 +36,32 @@
     </form>
   </div>
 </div>
+<% if (user.must_change_password) { %>
+<dialog id="pwDlg" class="ma-dlg" style="width:min(440px,94vw)">
+  <div style="text-align:center;margin-bottom:6px"><div style="font-size:34px">🔐</div><h2 style="margin:4px 0">Set a new password</h2>
+    <p class="muted small" style="margin:0">You signed in with a temporary / default password. Choose your own password to continue.</p></div>
+  <form method="post" action="/profile/password" id="pwF">
+    <%- csrfField %>
+    <div class="f"><label>New password</label><input type="password" name="password" id="pw1" minlength="8" required autocomplete="new-password" autofocus></div>
+    <div class="f"><label>Confirm new password</label><input type="password" name="confirm" id="pw2" minlength="8" required autocomplete="new-password"></div>
+    <ul class="small muted" id="pwRules" style="margin:0 0 12px;padding-left:18px"><li data-r="len">At least 8 characters</li><li data-r="mix">Letters and numbers</li><li data-r="same">Both boxes match</li></ul>
+    <button class="btn" style="width:100%;justify-content:center">Save and continue</button>
+    <p class="small muted" style="text-align:center;margin:10px 0 0"><a href="/logout">Sign out</a></p>
+  </form>
+</dialog>
+<script>
+(function () {
+  var d = document.getElementById('pwDlg');
+  d.addEventListener('cancel', function (e) { e.preventDefault(); }); // cannot be closed with Esc
+  d.showModal();
+  var a = document.getElementById('pw1'), b = document.getElementById('pw2');
+  function chk() {
+    var ok = { len: a.value.length >= 8, mix: /[A-Za-z]/.test(a.value) && /\d/.test(a.value), same: a.value && a.value === b.value };
+    document.querySelectorAll('#pwRules li').forEach(function (li) { li.style.color = ok[li.dataset.r] ? '#0f9d63' : ''; li.style.fontWeight = ok[li.dataset.r] ? '600' : ''; });
+    b.setCustomValidity(b.value && a.value !== b.value ? 'Passwords do not match' : '');
+  }
+  a.addEventListener('input', chk); b.addEventListener('input', chk);
+})();
+</script>
+<% } %>
 <%- include('partials/footer') %>

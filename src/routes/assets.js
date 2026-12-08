@@ -15,7 +15,7 @@ router.get('/assets', ah(async (req, res) => {
   const where = [], p = [];
   if (status !== 'all') { where.push('a.status = ?'); p.push(status); }
   if (cat) { where.push('a.category = ?'); p.push(cat); }
-  if (q) { where.push('(a.name LIKE ? OR a.asset_code LIKE ? OR a.serial_no LIKE ? OR e.full_name LIKE ?)'); p.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`); }
+  if (q) { where.push('(a.name LIKE ? OR a.asset_code LIKE ? OR a.serial_no LIKE ? OR a.mobile_no LIKE ? OR e.full_name LIKE ?)'); p.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`); }
   const assets = await db.q(
     `SELECT a.*, e.full_name, e.emp_code, e.status emp_status FROM assets a LEFT JOIN employees e ON e.id = a.employee_id
      ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY a.category, a.name`, p
@@ -44,7 +44,7 @@ router.post('/assets', ah(async (req, res) => {
   if (!name) { flash(req, 'error', 'Give the asset a name.'); return res.redirect(id ? `/assets?edit=${id}` : '/assets?new=1'); }
   const data = {
     name, asset_code: U.str(b.asset_code, 40) || null, category: CATS.includes(b.category) ? b.category : 'Other', serial_no: U.str(b.serial_no, 100) || null,
-    purchase_date: U.dateOrNull(b.purchase_date), value: Number(b.value) > 0 ? U.round2(Number(b.value)) : null, notes: U.str(b.notes, 500) || null,
+    mobile_no: String(b.mobile_no || '').replace(/[^\d+ ]/g, '').trim().slice(0, 20) || null, purchase_date: U.dateOrNull(b.purchase_date), value: Number(b.value) > 0 ? U.round2(Number(b.value)) : null, notes: U.str(b.notes, 500) || null,
   };
   if (id) {
     const cur = await db.row('SELECT * FROM assets WHERE id = ?', [id]);
@@ -71,7 +71,8 @@ router.post('/assets/:id/assign', ah(async (req, res) => {
   await db.update('assets', { status: 'assigned', employee_id: emp.id, assigned_on: date }, a.id);
   await log(a.id, emp.id, 'assigned', date, U.str(req.body.note, 255), req.session.user.name);
   flash(req, 'success', `"${a.name}" assigned to ${emp.full_name}.`);
-  res.redirect(String(req.get('referer') || '').includes('/separations/') ? req.get('referer') : '/assets');
+  const ref = String(req.get('referer') || '');
+  res.redirect(ref.includes('/separations/') || ref.includes('/employees/') ? ref : '/assets');
 }));
 
 router.post('/assets/:id/return', ah(async (req, res) => {

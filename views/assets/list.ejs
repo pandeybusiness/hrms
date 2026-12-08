@@ -19,18 +19,18 @@
     </div>
     <% if (status !== 'all') { %><input type="hidden" name="status" value="<%= status %>"><% } %>
     <select name="cat" onchange="this.form.submit()" style="width:auto;height:34px;font-size:13px"><option value="">All categories</option><% CATS.forEach(function (c) { %><option <%= cat === c ? 'selected' : '' %>><%= c %></option><% }) %></select>
-    <input type="search" name="q" value="<%= q || '' %>" placeholder="Search asset, serial, employee" style="width:220px;height:34px;font-size:13px">
+    <input type="search" name="q" value="<%= q || '' %>" placeholder="Search asset, serial, mobile no., employee" style="width:220px;height:34px;font-size:13px">
     <span class="grow"></span>
     <a href="/assets?new=1" class="btn" id="newAsset">+ Add asset</a>
   </form>
   <% if (!assets.length) { %><div class="empty-s">No assets yet. Add laptops, phones, SIM cards and ID cards, and assign them to employees – they show up on the employee's exit checklist.</div><% } else { %>
   <div class="table-wrap"><table class="t">
-    <tr><th>Asset</th><th>Category</th><th>Serial no.</th><th>With</th><th>Status</th><th class="num">Value</th><th></th></tr>
+    <tr><th>Asset</th><th>Category</th><th>Serial / mobile no.</th><th>With</th><th>Status</th><th class="num">Value</th><th></th></tr>
     <% assets.forEach(function (a) { %>
     <tr>
       <td><b><%= a.name %></b><% if (a.asset_code) { %> <small class="muted"><%= a.asset_code %></small><% } %><% if (a.notes) { %><br><small class="muted"><%= a.notes %></small><% } %></td>
       <td><%= a.category %></td>
-      <td class="small"><%= a.serial_no || '—' %></td>
+      <td class="small"><%= a.serial_no || '—' %><% if (a.mobile_no) { %><br><b>📞 <%= a.mobile_no %></b><% } %></td>
       <td><% if (a.employee_id) { %><a href="/employees/<%= a.employee_id %>"><%= a.full_name %></a> <small class="muted"><%= a.emp_code %></small><br><small class="muted">since <%= u.fdate(a.assigned_on) %></small><% if (a.emp_status === 'exited') { %> <span class="badge badge-red">Exited</span><% } %><% } else { %>—<% } %></td>
       <td><span class="badge badge-<%= SB[a.status] || 'gray' %>"><%= STATUS[a.status] || a.status %></span></td>
       <td class="num"><%= a.value ? u.inr(a.value) : '—' %></td>
@@ -63,6 +63,7 @@
       <div class="f"><label>Serial / IMEI no.</label><input type="text" name="serial_no" maxlength="100" value="<%= v.serial_no || '' %>"></div>
       <div class="f"><label>Value (₹)</label><input type="number" name="value" min="0" step="0.01" value="<%= v.value || '' %>"></div>
     </div>
+    <div class="f" id="mobF"><label>Office mobile number <small class="muted">(SIM card / phone)</small></label><input type="tel" name="mobile_no" maxlength="20" value="<%= v.mobile_no || '' %>" placeholder="98XXXXXXXX"></div>
     <div class="grid g2">
       <div class="f"><label>Purchase date</label><input type="date" name="purchase_date" value="<%= v.purchase_date || '' %>"></div>
       <% if (editing) { %>

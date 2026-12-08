@@ -4,6 +4,7 @@ const MODULES = {
   hiring: { label: 'Hiring', desc: 'Jobs, candidates, interviews, offers, onboarding', prefixes: ['/pipeline', '/candidates', '/jobs', '/interviews', '/offers', '/onboarding', '/bulk'] },
   core: { label: 'Core HR', desc: 'Employees, attendance, leave, shifts, separations, policies, assets, helpdesk', prefixes: ['/employees', '/org-chart', '/separations', '/attendance', '/shifts', '/leaves', '/holidays', '/locations', '/departments', '/designations', '/policies', '/assets', '/helpdesk', '/install'] },
   payroll: { label: 'Payroll', desc: 'Payroll runs, loans & adjustments, bank sheets', prefixes: ['/payroll'] },
+  mail: { label: 'HR Mail', desc: 'Read and send mail from the HR mailbox', prefixes: ['/mail'] },
   reports: { label: 'Reports', desc: 'All reports & exports', prefixes: ['/reports'] },
 };
 const KEYS = Object.keys(MODULES);

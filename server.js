@@ -125,6 +125,7 @@ app.use(require('./src/routes/separations'));
 app.use(require('./src/routes/policies').staff);
 app.use(require('./src/routes/helpdesk').staff);
 app.use(require('./src/routes/assets'));
+app.use(require('./src/routes/mail'));
 app.use(require('./src/routes/admin'));
 
 app.use((req, res) => res.status(404).render('error', { title: 'Not found', message: 'The page you are looking for does not exist.' }));

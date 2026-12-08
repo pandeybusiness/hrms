@@ -93,6 +93,7 @@
         <%- csrfField %>
         <label class="check mb"><input type="checkbox" checked onchange="this.form.disable_login.value = this.checked ? '1' : '0'"> Disable their HRMS / app login</label>
         <input type="hidden" name="disable_login" value="1">
+        <% if (sp.mailbox_id && !sp.mailbox_locked_at) { %><label class="check mb"><input type="checkbox" name="lock_mail" value="1" checked> Lock their official email <b><%= sp.email %></b> (password changed; mail is kept)</label><% } else if (sp.mailbox_locked_at) { %><p class="small muted">Official email locked on <%= u.fdatetime(sp.mailbox_locked_at) %>.</p><% } %>
         <div class="form-actions"><button class="btn btn-red">Mark as exited</button></div>
       </form>
       <form method="post" action="/separations/<%= sp.id %>/cancel" data-confirm="Withdraw this resignation? The employee stays active." style="margin-top:10px">

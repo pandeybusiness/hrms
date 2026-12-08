@@ -402,8 +402,21 @@ async function sendOnboardingLink(emp, req) {
 
 /** HR verified onboarding → employee active, login created, welcome email sent. */
 async function activateEmployee(empId, req) {
-  const emp = await db.row('SELECT * FROM employees WHERE id = ?', [empId]);
+  let emp = await db.row('SELECT * FROM employees WHERE id = ?', [empId]);
   if (!emp) throw new Error('Employee not found');
+  // Auto-create the official Hostinger email ID on hiring (Settings → Hostinger Mail). A failure never blocks activation.
+  let mailbox = null, mailboxError = null;
+  if (!emp.email && !emp.mailbox_id && (await settings.get('mailbox_auto_create')) === '1') {
+    const mb = require('./mailboxes');
+    if (await mb.configured()) {
+      try {
+        mailbox = await mb.createFor(emp, { notify: 'personal', by: req?.session?.user?.name });
+        emp = await db.row('SELECT * FROM employees WHERE id = ?', [empId]);
+      } catch (e) {
+        mailboxError = e.message;
+      }
+    }
+  }
   const loginEmail = (emp.email || emp.personal_email || '').toLowerCase();
   if (!U.isEmail(loginEmail)) throw new Error('Set an official or personal email for the employee before activation.');
 
@@ -426,9 +439,9 @@ async function activateEmployee(empId, req) {
     const to = [...new Set([emp.email, emp.personal_email].filter(U.isEmail))];
     mailer.queueTemplate('welcome', to, {
       candidate_name: emp.full_name, emp_code: emp.emp_code, login_email: loginEmail, temp_password: tempPass, login_url: `${baseUrl(req)}/login`,
-    });
+    }, { sender: 'noreply', redact: [tempPass] });
   }
-  return { loginEmail, tempPass };
+  return { loginEmail, tempPass, mailbox, mailboxError };
 }
 
 /* ---------------- Leave & attendance ---------------- */

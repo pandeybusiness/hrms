@@ -19,7 +19,7 @@ const parseCheck = (s) => { try { return JSON.parse(s || '{}') || {}; } catch (e
 router.get('/separations', ah(async (req, res) => {
   const status = ['in_notice', 'completed', 'cancelled', 'all'].includes(req.query.status) ? req.query.status : 'in_notice';
   const rows = await db.q(
-    `SELECT s.*, e.full_name, e.emp_code, e.designation, e.date_of_joining, d.name dept FROM separations s JOIN employees e ON e.id = s.employee_id
+    `SELECT s.*, e.full_name, e.emp_code, e.designation, e.date_of_joining, e.email, e.mailbox_id, e.mailbox_locked_at, d.name dept FROM separations s JOIN employees e ON e.id = s.employee_id
      LEFT JOIN departments d ON d.id = e.department_id ${status === 'all' ? '' : 'WHERE s.status = ?'} ORDER BY ${status === 'in_notice' ? 's.last_day' : 's.created_at DESC'}`,
     status === 'all' ? [] : [status]
   );
@@ -68,7 +68,7 @@ router.post('/separations', ah(async (req, res) => {
 
 async function load(id) {
   return db.row(
-    `SELECT s.*, e.full_name, e.emp_code, e.designation, e.date_of_joining, e.email, e.phone, e.status emp_status, e.reporting_to, d.name dept
+    `SELECT s.*, e.full_name, e.emp_code, e.designation, e.date_of_joining, e.email, e.phone, e.status emp_status, e.reporting_to, e.mailbox_id, e.mailbox_locked_at, d.name dept
      FROM separations s JOIN employees e ON e.id = s.employee_id LEFT JOIN departments d ON d.id = e.department_id WHERE s.id = ?`, [id]
   );
 }
@@ -116,7 +116,14 @@ router.post('/separations/:id/complete', ah(async (req, res) => {
   await db.update('separations', { status: 'completed', completed_at: U.nowSql() }, sp.id);
   await db.update('employees', { status: 'exited', exit_date: sp.last_day, updated_at: U.nowSql() }, sp.employee_id);
   if (req.body.disable_login !== '0') await db.q('UPDATE users SET active = 0 WHERE employee_id = ?', [sp.employee_id]);
-  flash(req, 'success', 'Employee marked as exited' + (req.body.disable_login !== '0' ? ' and their login disabled.' : '.'));
+  let mailNote = '';
+  if (req.body.lock_mail === '1') {
+    const emp = await db.row('SELECT * FROM employees WHERE id = ?', [sp.employee_id]);
+    if (emp && emp.mailbox_id && !emp.mailbox_locked_at) {
+      try { await require('../mailboxes').lockFor(emp); mailNote = ` Official email ${emp.email} locked.`; } catch (e) { flash(req, 'error', `Could not lock the official email: ${e.message}`); }
+    }
+  }
+  flash(req, 'success', 'Employee marked as exited' + (req.body.disable_login !== '0' ? ' and their login disabled.' : '.') + mailNote);
   res.redirect(`/separations/${sp.id}`);
 }));
 

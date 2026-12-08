@@ -1,5 +1,5 @@
 <div class="tabs">
-  <% [['/settings?tab=general','general','Company'],['/settings?tab=employee_id','employee_id','Employee ID'],['/settings?tab=email','email','Email (SMTP)'],['/settings?tab=attendance','attendance','Attendance & Leave'],['/settings?tab=payroll','payroll','Payroll'],['/settings?tab=offer','offer','Offer Letters'],['/settings?tab=templates','templates','Email Templates'],['/settings?tab=api','api','Website API'],['/audit-log','audit','Audit Log']].forEach(function (t) { %>
+  <% [['/settings?tab=general','general','Company'],['/settings?tab=employee_id','employee_id','Employee ID'],['/settings?tab=email','email','Email (SMTP)'],['/settings?tab=hostinger','hostinger','Hostinger Mail'],['/settings?tab=attendance','attendance','Attendance & Leave'],['/settings?tab=payroll','payroll','Payroll'],['/settings?tab=offer','offer','Offer Letters'],['/settings?tab=templates','templates','Email Templates'],['/settings?tab=api','api','Website API'],['/audit-log','audit','Audit Log']].forEach(function (t) { %>
     <a href="<%= t[0] %>" class="<%= locals.tab === t[1] ? 'active' : '' %>"><%= t[2] %></a>
   <% }) %>
 </div>

@@ -12,14 +12,67 @@
     <div><%- u.badge(emp.status) %> <% if (emp.status === 'onboarding') { %><%- u.badge(emp.onboarding_status, 'Form: ' + emp.onboarding_status) %><% } %></div>
   </div>
 </div>
+<%
+  const attT = att.today;
+  const tIn = attT && attT.check_in ? String(attT.check_in).slice(0, 5) : null, tOut = attT && attT.check_out ? String(attT.check_out).slice(0, 5) : null;
+  const ST = { present: 'Present', absent: 'Absent', half_day: 'Half day', wfh: 'WFH', leave: 'On leave', lwp: 'LWP', holiday: 'Holiday', week_off: 'Week off' };
+%>
+<div class="eo">
+  <a class="eo-c" href="/attendance/calendar?q=<%= encodeURIComponent(emp.emp_code) %>" style="--kc:#257de0">
+    <div class="eo-h">Attendance · <%= new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) %></div>
+    <div class="eo-today"><% if (attT) { %><b><%= ST[attT.status] || attT.status %></b><%= tIn ? ' · In ' + tIn : '' %><%= tOut ? ' · Out ' + tOut : tIn ? ' · not clocked out' : '' %><% } else { %><span class="muted">Today: not marked</span><% } %></div>
+    <div class="eo-nums"><span><b><%= att.present + att.wfh %></b>Present</span><span><b><%= att.half_day %></b>Half day</span><span><b><%= att.absent %></b>Absent</span><span><b><%= att.leave + att.lwp %></b>Leave</span><span><b class="<%= att.late ? 'txt-red' : '' %>"><%= att.late %></b>Late</span><span><b><%= att.avgHours || '–' %></b>Avg hrs</span></div>
+  </a>
+  <a class="eo-c" href="/employees/<%= emp.id %>?tab=documents" style="--kc:#00b894">
+    <div class="eo-h">Documents</div>
+    <div class="eo-big"><%= docs.length %></div><div class="muted small"><%= emp.onboarding_status === 'verified' ? 'Onboarding verified' : 'Onboarding: ' + (emp.onboarding_status || '—') %></div>
+  </a>
+  <a class="eo-c" href="/employees/<%= emp.id %>?tab=assets" style="--kc:#6a4ce2">
+    <div class="eo-h">Assets</div>
+    <div class="eo-big"><%= assetCount %></div><div class="muted small">with the employee</div>
+  </a>
+  <% if (isAdmin) { %>
+  <a class="eo-c" href="/employees/<%= emp.id %>?tab=<%= mailInfo && mailInfo.box ? 'mail' : 'account' %>" style="--kc:#f47230">
+    <div class="eo-h">Work mail</div>
+    <% if (mailInfo && mailInfo.stats) { %>
+      <div class="eo-nums"><span><b><%= mailInfo.stats.inbox %></b>Received</span><span><b><%= mailInfo.stats.unread %></b>Unread</span><span><b><%= mailInfo.stats.sent %></b>Sent</span></div>
+      <div class="muted small"><%= emp.email %><%= emp.mailbox_locked_at ? ' · locked' : '' %></div>
+    <% } else if (mailInfo && mailInfo.error) { %><div class="small txt-red"><%= mailInfo.error %></div>
+    <% } else { %><div class="muted small"><%= emp.email ? 'Mailbox not reachable with the Mail API token' : 'No official email' %></div><% } %>
+  </a>
+  <% } %>
+</div>
 <div class="tabs">
-  <% [['profile','Profile'],['documents','Documents (' + docs.length + ')'],['salary','Salary'],['onboarding','Onboarding'],['account','Login'],['leaves','Leaves'],['exit','Exit']].forEach(function (t) { %>
+  <% [['profile','Profile'],['documents','Documents (' + docs.length + ')'],['salary','Salary'],['onboarding','Onboarding'],['account','Logins & Email'],['assets','Assets (' + assetCount + ')']].concat(isAdmin && mailInfo && mailInfo.box ? [['mail','Mail']] : []).concat([['leaves','Leaves'],['exit','Exit']]).forEach(function (t) { %>
     <a href="/employees/<%= emp.id %>?tab=<%= t[0] %>" class="<%= tab === t[0] ? 'active' : '' %>"><%= t[1] %></a>
   <% }) %>
 </div>
 
-<% if (tab === 'profile') { %>
-<form method="post" action="/employees/<%= emp.id %>/details">
+<% if (tab === 'profile') {
+  const D = function (v) { return v === null || v === undefined || v === '' ? '—' : v; };
+  const mask = function (v) { v = String(v || ''); return v ? 'XXXX ' + v.slice(-4) : '—'; };
+  const loc = locations.find(function (l) { return l.id == emp.att_location_id; });
+  const sh = (locals.shifts || []).find(function (x) { return x.id == emp.shift_id; }) || (locals.shifts || []).find(function (x) { return x.is_default; });
+  const pv = [
+    ['Job', [['Full name', emp.full_name], ['Employee ID', emp.emp_code], ['Department', emp.dept], ['Designation', emp.designation], ['Reporting to', emp.reporting_to], ['Employment type', emp.employment_type], ['Work location', emp.work_location], ['Date of joining', u.fdate(emp.date_of_joining)], ['Official email', emp.email], ['Personal email', emp.personal_email],
+      ['Attendance location', loc ? loc.name + ' (' + loc.radius_m + ' m)' : 'Any office location'], ['Shift', sh ? sh.name + ' (' + String(sh.start_time).slice(0, 5) + '–' + String(sh.end_time).slice(0, 5) + ')' + (emp.shift_id ? '' : ' · default') : 'Default'], ['Check-in from anywhere', Number(emp.att_anywhere) ? 'Allowed' : 'No']]],
+    ['Personal', [['Phone', emp.phone], ['Date of birth', u.fdate(emp.dob)], ['Gender', emp.gender], ['Marital status', emp.marital_status], ["Father's / spouse name", emp.father_name], ['Blood group', emp.blood_group], ['Nationality', emp.nationality],
+      ['Emergency contact', emp.emergency_name ? emp.emergency_name + (emp.emergency_relation ? ' (' + emp.emergency_relation + ')' : '') : ''], ['Emergency phone', emp.emergency_phone], ['Current address', emp.current_address], ['Permanent address', emp.permanent_address]]],
+    ['Statutory & bank', [['PAN', emp.pan], ['Aadhaar', emp.aadhaar ? mask(emp.aadhaar) : ''], ['UAN', emp.uan], ['ESI number', emp.esi_no], ['Bank name', emp.bank_name], ['Account holder', emp.account_holder], ['Account number', emp.bank_account ? mask(emp.bank_account) : ''], ['IFSC', emp.bank_ifsc], ['Qualifications', emp.qualification], ['Previous employment', emp.prev_employment]]],
+  ];
+%>
+<div id="pfView">
+  <div class="pf-bar"><span class="muted small">Profile details</span><button type="button" class="btn btn-sm" id="pfEditBtn">✎ Edit details</button></div>
+  <div class="pf-grid">
+    <% pv.forEach(function (sec) { %>
+    <div class="card pf-card"><h3><%= sec[0] %></h3>
+      <dl class="pf-dl"><% sec[1].forEach(function (r) { %><dt><%= r[0] %></dt><dd class="<%= /address|employment|Qualif/i.test(r[0]) ? 'prewrap' : '' %>"><%= D(r[1]) %></dd><% }) %></dl>
+    </div>
+    <% }) %>
+  </div>
+</div>
+<form method="post" action="/employees/<%= emp.id %>/details" id="pfEdit" hidden>
+  <div class="pf-bar"><b>Edit details</b><span><button type="button" class="btn btn-sm btn-light" id="pfCancel">Cancel</button></span></div>
   <%- csrfField %>
   <fieldset class="card"><legend>Job</legend>
     <div class="grid g3">
@@ -77,8 +130,17 @@
       <div class="f"><label>Previous employment</label><textarea name="prev_employment" rows="2"><%= emp.prev_employment || '' %></textarea></div>
     </div>
   </fieldset>
-  <button class="btn">Save details</button>
+  <div class="form-actions"><button class="btn">Save details</button><button type="button" class="btn btn-light" onclick="document.getElementById('pfCancel').click()">Cancel</button></div>
 </form>
+<script>
+(function () {
+  var v = document.getElementById('pfView'), f = document.getElementById('pfEdit');
+  function edit(on) { v.hidden = on; f.hidden = !on; if (on) { var i = f.querySelector('input[type=text]'); if (i) i.focus(); } window.scrollTo(0, v.parentNode ? 0 : 0); }
+  document.getElementById('pfEditBtn').addEventListener('click', function () { edit(true); });
+  document.getElementById('pfCancel').addEventListener('click', function () { f.reset(); edit(false); });
+  if (/[?&]edit=1/.test(location.search)) edit(true);
+})();
+</script>
 <% } %>
 
 <% if (tab === 'documents') { %>
@@ -178,8 +240,84 @@
 </div>
 <% } %>
 
-<% if (tab === 'account') { %>
-<div class="card" style="max-width:640px">
+<% if (tab === 'account') { const A = access; const sg = A.suggestion; %>
+<div class="grid g2" style="align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-h"><h2>Official email ID</h2><% if (emp.mailbox_id) { %><span class="badge badge-green">Hostinger mailbox</span><% } %></div>
+      <% if (emp.email) { %>
+        <dl class="kv"><dt>Email ID</dt><dd><b><%= emp.email %></b></dd>
+          <% if (emp.mailbox_created_at) { %><dt>Created</dt><dd><%= u.fdatetime(emp.mailbox_created_at) %> from HRMS</dd><% } %>
+          <% if (emp.mailbox_id) { %><dt>Status</dt><dd><% if (emp.mailbox_locked_at) { %><span class="badge badge-red">Locked</span> <small class="muted">since <%= u.fdatetime(emp.mailbox_locked_at) %> – send details with a new password to unlock</small><% } else { %><span class="badge badge-green">Active</span><% } %></dd><% } %>
+          <dt>Webmail</dt><dd><a href="<%= A.webmail %>" target="_blank" rel="noopener"><%= A.webmail %></a></dd></dl>
+        <details class="mt" <%= emp.mailbox_id ? '' : 'open' %>><summary class="btn btn-light btn-sm">Send email ID details to employee</summary>
+          <form method="post" action="/employees/<%= emp.id %>/mailbox" class="mt">
+            <%- csrfField %><input type="hidden" name="action" value="resend">
+            <div class="grid g2">
+              <div class="f"><label>Password to send</label><input type="text" name="password" value="<%= sg.password %>" maxlength="50" required autocomplete="off"></div>
+              <div class="f"><label>Send to</label><select name="to"><option value="personal">Personal email<%= emp.personal_email ? ' (' + emp.personal_email + ')' : ' (not set)' %></option><option value="both">Personal + official</option><option value="official">Official email</option></select></div>
+            </div>
+            <% if (emp.mailbox_id) { %><label class="check mb"><input type="checkbox" name="reset" value="1" checked> Also set this as the mailbox password on Hostinger</label><% } else { %><p class="hint">This ID was not created from HRMS, so the password is only emailed (not changed on Hostinger). Make sure it is the real password.</p><% } %>
+            <button class="btn">Send details</button>
+          </form>
+        </details>
+        <% if (emp.mailbox_id && !emp.mailbox_locked_at) { %>
+        <form method="post" action="/employees/<%= emp.id %>/mailbox" class="mt" data-confirm="Lock <%= emp.email %>? The password is changed so the employee cannot log in. Mail is kept."><%- csrfField %><input type="hidden" name="action" value="lock"><button class="btn btn-light btn-sm">🔒 Lock mailbox</button></form>
+        <% } %>
+        <% if (emp.mailbox_id && user.role === 'admin') { %>
+        <details class="mt"><summary class="small muted" style="cursor:pointer">Delete mailbox (on exit)…</summary>
+          <form method="post" action="/employees/<%= emp.id %>/mailbox" class="mt" data-confirm="Permanently delete the mailbox <%= emp.email %> and all its mail on Hostinger?">
+            <%- csrfField %><input type="hidden" name="action" value="delete">
+            <div class="f"><label>Type <b><%= emp.email %></b> to confirm</label><input type="text" name="confirm" autocomplete="off" required></div>
+            <button class="btn btn-red btn-sm">Delete mailbox</button>
+          </form>
+        </details>
+        <% } %>
+      <% } else if (!A.configured) { %>
+        <p class="muted">No official email yet.</p>
+        <div class="alert alert-info">To create email IDs from HRMS, connect Hostinger in <% if (user.role === 'admin') { %><a href="/settings?tab=hostinger">Settings → Hostinger Mail</a><% } else { %>Settings → Hostinger Mail (ask the admin)<% } %>. You can also type an existing email in the Profile tab.</div>
+      <% } else { %>
+        <p class="muted" style="margin-top:0">Create the employee's mailbox on Hostinger. The ID and password are emailed to their personal email.</p>
+        <form method="post" action="/employees/<%= emp.id %>/mailbox" data-confirm="Create this mailbox on Hostinger? It uses one seat of the email plan.">
+          <%- csrfField %><input type="hidden" name="action" value="create">
+          <div class="f"><label>Email ID</label><div style="display:flex;align-items:center;gap:6px"><input type="text" name="local_part" value="<%= sg.localPart %>" maxlength="50" required pattern="[a-z0-9]([a-z0-9._\-]*[a-z0-9])?" style="flex:1"><b>@<%= sg.domain || 'domain' %></b></div></div>
+          <div class="f"><label>Password</label><input type="text" name="password" value="<%= sg.password %>" maxlength="50" required autocomplete="off">
+            <% if (sg.problems.length) { %><div class="hint txt-red">Hostinger also needs <%= sg.problems.join(', ') %> – edit it here or change the pattern in Settings.</div><% } else { %><div class="hint">Default from the pattern in Settings (name + last 4 digits of mobile).</div><% } %></div>
+          <div class="f"><label>Email the login details to</label><select name="notify"><option value="personal">Personal email<%= emp.personal_email ? ' (' + emp.personal_email + ')' : ' (not set!)' %></option><option value="both">Personal + the new mailbox</option><option value="none">Don't email (I'll share it)</option></select></div>
+          <button class="btn">Create email ID</button>
+        </form>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <h2>Send login details</h2>
+      <p class="muted small" style="margin-top:0">Send a CRM / software / portal login to the employee by email. Passwords are not saved in HRMS and are hidden in the Email Log.</p>
+      <form method="post" action="/employees/<%= emp.id %>/credentials" autocomplete="off">
+        <%- csrfField %>
+        <div class="grid g2">
+          <div class="f"><label>Login for</label><input type="text" name="system_name" list="sysList" required maxlength="100" placeholder="CRM"><datalist id="sysList"><option>CRM</option><option>LMS</option><option>Lead Square</option><option>Dialer</option><option>Laptop / Windows</option><option>Wi-Fi</option><option>Google Workspace</option></datalist></div>
+          <div class="f"><label>Login URL</label><input type="text" name="system_url" maxlength="255" placeholder="https://crm.example.com"></div>
+          <div class="f"><label>User ID</label><input type="text" name="username" maxlength="190" value="<%= emp.email || '' %>"></div>
+          <div class="f"><label>Password</label><input type="text" name="password" maxlength="200" autocomplete="new-password"></div>
+        </div>
+        <div class="f"><label>Note <small class="muted">(optional)</small></label><input type="text" name="note" maxlength="1000" placeholder="e.g. Your team lead will share the training video."></div>
+        <div class="grid g2">
+          <div class="f"><label>Send to</label><select name="to"><option value="both">Official + personal email</option><option value="official">Official email<%= emp.email ? '' : ' (not set)' %></option><option value="personal">Personal email<%= emp.personal_email ? '' : ' (not set)' %></option></select></div>
+          <div class="f"><label>Also send to <small class="muted">(optional)</small></label><input type="email" name="extra" maxlength="190" placeholder="manager@…"></div>
+        </div>
+        <button class="btn">Send login details</button>
+      </form>
+      <% if (A.shares.length) { %>
+      <h3 class="mt" style="font-size:14px">Sent earlier</h3>
+      <div class="table-wrap"><table class="t small">
+        <tr><th>Login</th><th>User ID</th><th>Sent to</th><th>When</th></tr>
+        <% A.shares.forEach(function (x) { %><tr><td><b><%= x.label %></b><% if (x.status !== 'sent') { %> <span class="badge badge-red">failed</span><% } %></td><td><%= x.username || '—' %></td><td><%= x.sent_to %></td><td class="nowrap"><%= u.fdatetime(x.created_at) %><br><small class="muted"><%= x.sent_by || '' %></small></td></tr><% }) %>
+      </table></div>
+      <% } %>
+    </div>
+  </div>
+  <div>
+<div class="card">
   <h2>HRMS login</h2>
   <% if (account) { %>
     <dl class="kv"><dt>Login email</dt><dd><%= account.email %></dd><dt>Role</dt><dd><%= account.role %></dd><dt>Status</dt><dd><%- u.badge(account.active ? 'active' : 'inactive') %></dd><dt>Last login</dt><dd><%= u.fdatetime(account.last_login) || 'Never' %></dd></dl>
@@ -201,6 +339,75 @@
       <button class="btn" name="action" value="create">Create login &amp; email password</button>
     </form>
   <% } %>
+</div>
+  </div>
+</div>
+<% } %>
+
+<% if (tab === 'assets') { const EA = empAssets; %>
+<div class="grid g2" style="align-items:start">
+  <div class="card">
+    <div class="card-h"><h2>Assets with <%= emp.full_name.split(' ')[0] %></h2><a href="/assets" class="small">Assets register →</a></div>
+    <% if (!EA.mine.length) { %><p class="muted">No company assets assigned.</p><% } else { %>
+    <div class="plist" style="max-height:none">
+      <% EA.mine.forEach(function (a) { %><div class="pr"><span class="grow"><b><%= a.name %></b> <small><%= a.category %><%= a.asset_code ? ' · ' + a.asset_code : '' %></small><br><small><%= a.mobile_no ? 'No. ' + a.mobile_no + ' · ' : '' %><%= a.serial_no ? 'S/N ' + a.serial_no + ' · ' : '' %>since <%= u.fdate(a.assigned_on) %></small></span>
+        <form method="post" action="/assets/<%= a.id %>/return" class="inline" data-confirm="Mark &quot;<%= a.name.replace(/"/g, '') %>&quot; as returned?"><%- csrfField %><button class="btn btn-sm btn-light">Returned</button></form></div><% }) %>
+    </div><% } %>
+  </div>
+  <div class="card">
+    <h2>Assign from stock</h2>
+    <% if (!EA.stock.length) { %><p class="muted">Nothing in stock. <a href="/assets?new=1">Add assets to the register</a> first (laptops, phones, SIM cards…).</p><% } else { %>
+    <form method="post" id="eaForm" action="/assets/<%= EA.stock[0].id %>/assign">
+      <%- csrfField %><input type="hidden" name="employee_id" value="<%= emp.id %>">
+      <div class="f"><label>Asset</label><select id="eaPick" required onchange="document.getElementById('eaForm').action = '/assets/' + this.value + '/assign'">
+        <% EA.stock.forEach(function (a) { %><option value="<%= a.id %>"><%= a.category %> – <%= a.name %><%= a.mobile_no ? ' (' + a.mobile_no + ')' : a.serial_no ? ' (' + a.serial_no + ')' : a.asset_code ? ' (' + a.asset_code + ')' : '' %></option><% }) %>
+      </select></div>
+      <div class="grid g2"><div class="f"><label>Handed over on</label><input type="date" name="date" value="<%= today %>"></div>
+        <div class="f"><label>Note</label><input type="text" name="note" maxlength="255" placeholder="with charger"></div></div>
+      <button class="btn">Assign</button>
+    </form><% } %>
+    <% if (EA.history.length) { %>
+    <h3 class="mt" style="font-size:14px">History</h3>
+    <div class="plist"><% EA.history.forEach(function (h) { %><div class="pr"><span class="pbadge <%= h.action === 'returned' ? 'warn' : '' %>" style="min-width:70px"><%= h.action %></span><span class="grow"><b><%= h.name %></b> <small><%= h.category %></small><br><small><%= u.fdate(h.on_date) %><%= h.note ? ' · ' + h.note : '' %></small></span></div><% }) %></div>
+    <% } %>
+  </div>
+</div>
+<% } %>
+
+<% if (tab === 'mail' && !(mailInfo && mailInfo.box)) { %>
+<div class="card" style="max-width:640px"><h2>Work mail</h2>
+  <% if (mailInfo && mailInfo.error) { %><div class="alert alert-error"><%= mailInfo.error %></div><% } %>
+  <p class="muted"><%= emp.email ? emp.email + ' cannot be read with the saved Mail API token.' : 'This employee has no official email.' %> To see employees' mail here, create the Mail API token in hPanel with access to <b>all mailboxes</b> and save it in <a href="/settings?tab=hostinger">Settings → Hostinger Mail</a>.</p></div>
+<% } %>
+<% if (tab === 'mail' && mailView && mailInfo && mailInfo.box) { const MV = mailView;
+  const mq = function (o) { const p = Object.assign({ tab: 'mail', f: MV.which === 'sent' ? 'sent' : '', q: MV.q || '' }, o); return '/employees/' + emp.id + '?' + Object.keys(p).filter(function (k) { return p[k] !== '' && p[k] != null; }).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&'); };
+  const fa = function (a) { return a ? (a.name ? a.name + ' <' + a.address + '>' : a.address) : ''; };
+%>
+<div class="alert alert-info small">Read-only view of <b><%= emp.email %></b> for admins. Opening a mail here does not mark it as read for the employee. Make sure your IT / email policy tells employees that work mail can be reviewed.</div>
+<% if (MV.error) { %><div class="alert alert-error"><%= MV.error %></div><% } %>
+<div class="mx mx2">
+  <section class="mx-list card">
+    <div class="pills" style="margin:0 0 8px"><a href="<%= mq({ f: '', q: '' }) %>" class="<%= MV.which === 'in' ? 'active' : '' %>">Received (<%= mailInfo.stats.inbox %>)</a><a href="<%= mq({ f: 'sent', q: '' }) %>" class="<%= MV.which === 'sent' ? 'active' : '' %>">Sent (<%= mailInfo.stats.sent %>)</a></div>
+    <form class="mx-search" method="get" action="/employees/<%= emp.id %>"><input type="hidden" name="tab" value="mail"><% if (MV.which === 'sent') { %><input type="hidden" name="f" value="sent"><% } %><input type="search" name="q" value="<%= MV.q %>" placeholder="Search subject, address, text…"></form>
+    <% if (!MV.list.length) { %><div class="empty-s">No mail.</div><% } %>
+    <% MV.list.forEach(function (m) { const p = MV.which === 'sent' ? (m.to || [])[0] : m.from; %>
+      <a href="<%= mq({ uid: m.uid, page: MV.pagination && MV.pagination.page > 1 ? MV.pagination.page : '' }) %>" class="mx-i <%= m.unseen ? 'new' : '' %> <%= MV.msg && MV.msg.uid === m.uid ? 'on' : '' %>">
+        <div class="mx-i1"><span class="grow"><%= MV.which === 'sent' ? 'To: ' : '' %><%= p ? (p.name || p.address) : '—' %></span><small><%= u.fdatetime(m.date) %></small></div>
+        <div class="mx-i2"><%= m.subject || '(no subject)' %><% if ((m.attachments || []).some(function (a) { return !a.inline; })) { %> 📎<% } %></div>
+      </a>
+    <% }) %>
+    <% if (MV.pagination && MV.pagination.totalPages > 1) { %><div class="mx-pg"><% if (MV.pagination.page > 1) { %><a href="<%= mq({ page: MV.pagination.page - 1 }) %>">‹ Newer</a><% } else { %><span></span><% } %><small><%= MV.pagination.page %> / <%= MV.pagination.totalPages %></small><% if (MV.pagination.page < MV.pagination.totalPages) { %><a href="<%= mq({ page: MV.pagination.page + 1 }) %>">Older ›</a><% } else { %><span></span><% } %></div><% } %>
+  </section>
+  <section class="mx-read card">
+    <% if (!MV.msg) { %><div class="empty-s" style="padding:80px 0">Select a mail to read it.</div><% } else { const atts = (MV.msg.attachments || []).filter(function (a) { return !a.inline; }); %>
+      <h2 class="mx-subj"><%= MV.msg.subject || '(no subject)' %></h2>
+      <div class="mx-meta"><div><b>From:</b> <%= fa(MV.msg.from) %></div><div class="muted small">To: <%= (MV.msg.to || []).map(fa).join(', ') %><% if ((MV.msg.cc || []).length) { %> · Cc: <%= MV.msg.cc.map(fa).join(', ') %><% } %><% if ((MV.msg.bcc || []).length) { %> · Bcc: <%= MV.msg.bcc.map(fa).join(', ') %><% } %> · <%= u.fdatetime(MV.msg.date) %></div></div>
+      <% if (atts.length) { %><div class="mx-atts"><% atts.forEach(function (a) { %><a class="mx-att" target="_blank" rel="noopener" href="/mail/att/<%= MV.msg.uid %>/<%= encodeURIComponent(a.id) %>?folder=<%= encodeURIComponent(MV.folder) %>&box=<%= encodeURIComponent(mailInfo.box.resourceId) %>">📎 <%= a.filename || 'attachment' %></a><% }) %></div><% } %>
+      <% if (MV.msg.html) { %>
+        <iframe class="mx-body" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="<%= '<!doctype html><html><head><meta charset=utf-8><base target=_blank><style>body{font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222;margin:8px;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>' + MV.msg.html + '</body></html>' %>"></iframe>
+      <% } else { %><pre class="mx-text"><%= MV.msg.text %></pre><% } %>
+    <% } %>
+  </section>
 </div>
 <% } %>
 
