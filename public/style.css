@@ -492,7 +492,9 @@ select.att-st.st-half_day{background-color:#fffbeb}select.att-st.st-leave{backgr
 .late-dot{width:8px!important;min-width:8px!important;height:8px;border-radius:50%!important;background:var(--acc)!important;padding:0!important}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px}
 .cal b{font-size:10.5px;color:var(--mut);font-weight:600;padding:2px 0}
-.cal span{padding:7px 0;border-radius:7px;background:#f8fafc;color:#475569}
+.cal span,.cal a{padding:7px 0;border-radius:7px;background:#f8fafc;color:#475569}
+.cal a{text-decoration:none;cursor:pointer}.cal a:hover{box-shadow:inset 0 0 0 2px var(--pri)}.cal a.cal-sel{box-shadow:inset 0 0 0 2px var(--navy);font-weight:700}
+.reg-form{border-top:1px solid var(--bd);margin-top:14px;padding-top:2px}
 .lv-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:14px}
 .lv-card{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
 .lv-top{display:flex;align-items:center;gap:8px}.lv-code{background:#eef3fa;color:var(--navy);font-weight:700;font-size:10.5px;padding:2px 7px;border-radius:5px}

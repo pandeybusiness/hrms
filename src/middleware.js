@@ -57,6 +57,7 @@ const locals = ah(async (req, res, next) => {
   if (res.locals.isStaff) {
     res.locals.navCounts = {
       leaves: await db.val("SELECT COUNT(*) FROM leave_requests WHERE status = 'pending'"),
+      regs: await db.val("SELECT COUNT(*) FROM att_regularizations WHERE status = 'pending'"),
       onboarding: await db.val("SELECT COUNT(*) FROM employees WHERE status = 'onboarding' AND onboarding_status = 'submitted'"),
       applied: await db.val("SELECT COUNT(*) FROM candidates WHERE status = 'applied'"),
     };
@@ -66,7 +67,8 @@ const locals = ah(async (req, res, next) => {
   if (eid && req.method === 'GET') {
     const t = await db.row(
       `SELECT (SELECT COUNT(*) FROM employees e JOIN employees me ON me.id = ? WHERE e.reporting_to = me.full_name AND e.id <> me.id AND e.status = 'active') team,
-              (SELECT COUNT(*) FROM leave_requests WHERE manager_emp_id = ? AND status = 'pending_manager') waiting`, [eid, eid]
+              (SELECT COUNT(*) FROM leave_requests WHERE manager_emp_id = ? AND status = 'pending_manager')
+            + (SELECT COUNT(*) FROM att_regularizations WHERE manager_emp_id = ? AND status = 'pending_manager') waiting`, [eid, eid, eid]
     );
     res.locals.myTeam = { size: Number(t.team), waiting: Number(t.waiting) };
   }

@@ -1,0 +1,37 @@
+<%- include('../partials/header') %>
+<% const t5 = function (x) { return x ? String(x).slice(0, 5) : '–'; }; %>
+<div class="toolbar">
+  <div class="pills" style="margin:0">
+    <% Object.keys(REG_TABS).forEach(function (x) { %><a href="/attendance/regularizations?status=<%= x %>" class="<%= status === x ? 'active' : '' %>"><%= REG_TABS[x] %><% if (counts[x] && x !== 'all') { %> <span class="cnt"><%= counts[x] %></span><% } %></a><% }) %>
+  </div>
+  <span class="grow"></span>
+  <a href="/attendance" class="btn btn-light">Daily attendance</a>
+</div>
+<div class="card table-wrap" style="padding:0">
+  <% if (!regs.length) { %><div class="empty">No <%= status === 'all' ? '' : REG_TABS[status].toLowerCase() %> regularization requests.</div><% } else { %>
+  <table class="t">
+    <tr><th>Employee</th><th>Date</th><th>Recorded</th><th>Requested</th><th>Reason</th><th>Approval</th><th>Status</th><th></th></tr>
+    <% regs.forEach(function (r) { const open = ['pending', 'pending_manager'].includes(r.status); %><tr>
+      <td><a href="/employees/<%= r.employee_id %>?tab=attendance"><b><%= r.full_name %></b></a><div class="small muted"><%= r.emp_code %> · <%= u.fdate(r.created_at) %></div></td>
+      <td class="nowrap"><b><%= u.fdate(r.att_date) %></b></td>
+      <td class="small nowrap"><%- r.prev_status ? u.badge(r.prev_status) : '<span class="muted">Nothing</span>' %><div class="muted"><%= t5(r.prev_in) %> → <%= t5(r.prev_out) %></div></td>
+      <td class="small nowrap"><b><%= REG_STATUS[r.req_status] || r.req_status %></b><div><%= t5(r.req_in) %> → <%= t5(r.req_out) %></div></td>
+      <td style="max-width:240px"><%= r.reason || '' %></td>
+      <td class="small" style="max-width:200px">
+        <% if (r.manager_name) { %><div><b><%= r.manager_name %></b>: <%= r.status === 'pending_manager' ? 'waiting' : r.manager_at ? (r.status === 'rejected' && !r.review_note && r.manager_note ? 'rejected' : 'approved') : '—' %></div>
+          <% if (r.manager_note) { %><div class="muted">“<%= r.manager_note %>”</div><% } %>
+        <% } else { %><span class="muted">HR only</span><% } %>
+        <% if (r.reviewer) { %><div class="muted">HR: <%= r.reviewer %><%= r.review_note && r.review_note !== r.manager_note ? ' – ' + r.review_note : '' %></div><% } %>
+      </td>
+      <td><%- u.badge(r.status) %></td>
+      <td class="nowrap"><% if (open) { %>
+        <form method="post" action="/attendance/regularizations/<%= r.id %>/review" class="inline-form"><%- csrfField %><input type="hidden" name="back" value="<%= status %>">
+          <div class="f"><input type="text" name="note" placeholder="Note" style="width:110px"></div>
+          <button class="btn btn-sm btn-green" name="action" value="approve" <%- r.status === 'pending_manager' ? 'title="Approve without waiting for the manager"' : '' %>>Approve</button>
+          <button class="btn btn-sm btn-red" name="action" value="reject">Reject</button>
+        </form><% } %></td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+<p class="small muted">On approval the corrected time / status is written into attendance (late and worked hours are recalculated from the shift rules), so the monthly register and payroll LOP use it. For a draft payroll, click <b>Refresh from attendance</b> on the payroll run afterwards.</p>
+<%- include('../partials/footer') %>

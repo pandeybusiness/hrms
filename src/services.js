@@ -677,7 +677,7 @@ async function monthSummary(ym, emps) {
   const end = `${ym}-${String(dim).padStart(2, '0')}`;
   const offs = await weeklyOffs();
   const hols = new Set((await db.q('SELECT hdate FROM holidays WHERE hdate BETWEEN ? AND ?', [start, end])).map((r) => r.hdate));
-  const rows = await db.q('SELECT employee_id, att_date, status, late_min, work_min, check_in, check_out FROM attendance WHERE att_date BETWEEN ? AND ? AND employee_id IN (?)', [
+  const rows = await db.q('SELECT employee_id, att_date, status, late_min, work_min, check_in, check_out, note FROM attendance WHERE att_date BETWEEN ? AND ? AND employee_id IN (?)', [
     start, end, emps.map((e) => e.id),
   ]);
   const by = {};
@@ -703,7 +703,7 @@ async function monthSummary(ym, emps) {
       if (late) c.late++;
       if (r && r.work_min) c.work_min += Number(r.work_min);
       if (st && c[st] !== undefined && st !== 'outside') c[st]++;
-      days[d] = { st, late, in: r && r.check_in ? String(r.check_in).slice(0, 5) : '', out: r && r.check_out ? String(r.check_out).slice(0, 5) : '' };
+      days[d] = { st, late, in: r && r.check_in ? String(r.check_in).slice(0, 5) : '', out: r && r.check_out ? String(r.check_out).slice(0, 5) : '', work: r && r.work_min ? Number(r.work_min) : 0 };
     }
     const latePenalty = rules.latePerHalf > 0 ? Math.floor(c.late / rules.latePerHalf) * 0.5 : 0;
     const unmarkedLop = rules.unmarkedAbsent ? c.unmarked : 0;
@@ -787,9 +787,97 @@ async function generateRun(run, { refreshLop = true } = {}) {
   return count;
 }
 
+/* ---------- Attendance regularization (missed punch / wrong time / WFH / on duty) ---------- */
+
+const REG_STATUS = { present: 'Present (missed / wrong punch)', on_duty: 'On duty (outside office)', wfh: 'Work from home', half_day: 'Half day' };
+
+/** Why this date cannot be regularized (or null when it can). */
+async function regBlock(emp, date) {
+  const today = U.ymd();
+  const days = Math.max(1, Number(await settings.get('regularize_days', '30')) || 30);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return 'Pick a valid date.';
+  if (date > today) return 'You cannot regularize a future date.';
+  if (date < U.addDays(today, -days)) return `Regularization is allowed only for the last ${days} days.`;
+  if (emp.date_of_joining && date < String(emp.date_of_joining)) return 'This date is before your joining date.';
+  const run = await db.row("SELECT status FROM payroll_runs WHERE month = ?", [date.slice(0, 7)]);
+  if (run && run.status === 'finalized') return `Payroll for ${U.monthLabel(date.slice(0, 7))} is already finalized. Contact HR.`;
+  const open = await db.row("SELECT id FROM att_regularizations WHERE employee_id = ? AND att_date = ? AND status IN ('pending','pending_manager')", [emp.id, date]);
+  if (open) return 'A regularization request for this date is already waiting for approval.';
+  return null;
+}
+
+/** Employee submits a request. Returns { ok, message, id }. */
+async function createReg(empId, b, req) {
+  const emp = await db.row('SELECT * FROM employees WHERE id = ?', [empId]);
+  const date = U.dateOrNull(b.att_date);
+  const why = await regBlock(emp, date);
+  if (why) return { ok: false, message: why };
+  const reqIn = toMin(b.req_in) !== null ? String(b.req_in).slice(0, 5) : null;
+  const reqOut = toMin(b.req_out) !== null ? String(b.req_out).slice(0, 5) : null;
+  const st = REG_STATUS[b.req_status] ? b.req_status : 'present';
+  const reason = U.str(b.reason, 500);
+  if (!reason) return { ok: false, message: 'Please write a reason.' };
+  if (st !== 'wfh' && st !== 'on_duty' && !reqIn && !reqOut) return { ok: false, message: 'Enter the correct check-in and/or check-out time.' };
+  if (reqIn && reqOut && toMin(reqOut) <= toMin(reqIn)) return { ok: false, message: 'Check-out must be after check-in.' };
+  const cur = await db.row('SELECT status, check_in, check_out FROM attendance WHERE employee_id = ? AND att_date = ?', [emp.id, date]);
+  const mgr = (await settings.get('leave_approval', 'manager_hr')) === 'manager_hr' ? await managerOf(emp) : null;
+  const id = await db.insert('att_regularizations', {
+    employee_id: emp.id, att_date: date, req_in: reqIn, req_out: reqOut, req_status: st, reason,
+    prev_status: cur ? cur.status : null, prev_in: cur ? cur.check_in : null, prev_out: cur ? cur.check_out : null,
+    status: mgr ? 'pending_manager' : 'pending', manager_emp_id: mgr ? mgr.id : null, manager_user_id: mgr ? mgr.user_id : null,
+  });
+  await notifyRegApprover(id, req);
+  return { ok: true, id, message: `Request sent to ${mgr ? mgr.full_name + ' (reporting manager)' : 'HR'} for approval.` };
+}
+
+async function notifyRegApprover(id, req) {
+  const r = await db.row('SELECT g.*, e.full_name FROM att_regularizations g JOIN employees e ON e.id = g.employee_id WHERE g.id = ?', [id]);
+  if (!r) return;
+  const t = (x) => (x ? String(x).slice(0, 5) : '–');
+  const vars = {
+    employee_name: r.full_name, att_date: U.fdate(r.att_date), requested: `${REG_STATUS[r.req_status] || r.req_status} · In ${t(r.req_in)} · Out ${t(r.req_out)}`,
+    recorded: r.prev_status ? `${r.prev_status.replace(/_/g, ' ')} · In ${t(r.prev_in)} · Out ${t(r.prev_out)}` : 'Nothing recorded', reason: r.reason || '-',
+  };
+  if (r.status === 'pending_manager' && r.manager_user_id) {
+    const m = await db.row('SELECT name, email FROM users WHERE id = ?', [r.manager_user_id]);
+    if (m) mailer.queueTemplate('regularization_request', [m.email], { ...vars, approver_name: m.name, stage: 'Waiting for your approval (reporting manager)', link: `${baseUrl(req)}/me/team` });
+  } else if (r.status === 'pending') {
+    mailer.queueTemplate('regularization_request', await mailer.hrRecipients(), {
+      ...vars, approver_name: 'HR Team', stage: r.manager_at ? 'Approved by reporting manager – waiting for HR' : 'Waiting for HR approval', link: `${baseUrl(req)}/attendance/regularizations`,
+    });
+  }
+}
+
+/** Final approval: write the corrected punch into attendance so the month summary / payroll LOP use it. */
+async function applyReg(r) {
+  const rules = await attRules();
+  const cur = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [r.employee_id, r.att_date]);
+  const cin = r.req_in || (cur && cur.check_in) || null;
+  const cout = r.req_out || (cur && cur.check_out) || null;
+  const ev = evalPunch(rules, cin, cout);
+  const status = r.req_status === 'on_duty' ? 'present' : r.req_status;
+  const note = `Regularized${r.req_status === 'on_duty' ? ' (on duty)' : ''}: ${r.reason || ''}`.slice(0, 255);
+  await db.q(
+    `INSERT INTO attendance (employee_id, att_date, status, check_in, check_out, late_min, work_min, note, source) VALUES (?,?,?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE status = VALUES(status), check_in = VALUES(check_in), check_out = VALUES(check_out), late_min = VALUES(late_min),
+       work_min = VALUES(work_min), note = VALUES(note), source = VALUES(source)`,
+    [r.employee_id, r.att_date, status, cin, cout, ev.late_min, ev.work_min, note, 'regularized']
+  );
+}
+
+/** Email the employee the outcome. */
+async function regDecisionMail(r, status, note) {
+  const e = await db.row('SELECT full_name, email, personal_email FROM employees WHERE id = ?', [r.employee_id]);
+  if (!e) return;
+  mailer.queueTemplate('regularization_status', [e.email || e.personal_email], {
+    employee_name: e.full_name, att_date: U.fdate(r.att_date), status, note: note ? `Note: ${note}` : '',
+  });
+}
+
 module.exports = {
   baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, designationList, normName, resolveTemplate, sendOffer, offerEmailVars, offerAttachment, saveSalaryFromCtc, managerList, offerPdf, signedOfferBody,
   sendOnboardingLink, activateEmployee, leaveDays, leaveBalances, markLeaveAttendance, autoLop, computeSlip, generateRun, weeklyOffs,
   attRules, evalPunch, monthSummary, ATT_CODE, managerOf, notifyLeaveApprover,
+  REG_STATUS, regBlock, createReg, notifyRegApprover, applyReg, regDecisionMail,
   punch, punchRules, nearest,
 };

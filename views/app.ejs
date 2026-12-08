@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/app-icon-180.png">
 <link rel="icon" href="/app-icon-192.png">
 <title><%= s.company_name %> Attendance</title>
-<link rel="stylesheet" href="/app.css?v=1">
+<link rel="stylesheet" href="/app.css?v=2">
 </head>
 <body>
 <header class="hd">
@@ -50,11 +50,34 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <section class="card" id="calCard">
+    <div class="cal-hd">
+      <button type="button" class="nav" id="calPrev" aria-label="Previous month">‹</button>
+      <h3 id="calLabel">My attendance</h3>
+      <button type="button" class="nav" id="calNext" aria-label="Next month">›</button>
+    </div>
+    <div class="msum" id="msum"></div>
+    <div class="mcal" id="mcal"><div class="sub">Loading…</div></div>
+    <div class="mleg">
+      <span><i class="d-present"></i>Present</span><span><i class="d-half_day"></i>Half day</span><span><i class="d-leave"></i>Leave</span>
+      <span><i class="d-absent"></i>Absent</span><span><i class="d-holiday"></i>Holiday</span><span><i class="dot-late"></i>Late</span>
+    </div>
+    <p class="sub" id="calHint" style="margin:8px 0 0">Tap a date to see check-in / check-out or to request a correction.</p>
+  </section>
+
   <section class="card">
-    <h3>Last 7 days</h3>
-    <ul class="days" id="recent"><li class="sub">Loading…</li></ul>
+    <h3>My regularization requests</h3>
+    <ul class="days" id="regList"><li class="sub">Loading…</li></ul>
   </section>
 </main>
+
+<div class="sheet hidden" id="sheet" role="dialog" aria-modal="true">
+  <div class="sheet-bg" id="sheetBg"></div>
+  <div class="sheet-box">
+    <div class="sheet-grip"></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
 
 <nav class="tabbar">
   <a href="/app" class="on"><span>⏱</span>Attendance</a>
@@ -62,6 +85,6 @@
   <a href="/me/payslips"><span>₹</span>Payslips</a>
   <a href="/profile"><span>☺</span>Profile</a>
 </nav>
-<script src="/punch.js?v=1"></script>
+<script src="/punch.js?v=2"></script>
 </body>
 </html>

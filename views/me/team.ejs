@@ -20,6 +20,27 @@
   </table><% } %>
 </div>
 
+<% const t5 = function (x) { return x ? String(x).slice(0, 5) : '–'; }; const rw = regs.filter(function (r) { return r.status === 'pending_manager'; }); %>
+<div class="card table-wrap" style="padding:0">
+  <div class="card-h" style="padding:12px 16px 0"><h2>Attendance regularization waiting for you <% if (rw.length) { %><span class="badge badge-amber"><%= rw.length %></span><% } %></h2></div>
+  <% if (!rw.length) { %><div class="empty">No attendance corrections to approve.</div><% } else { %>
+  <table class="t">
+    <tr><th>Employee</th><th>Date</th><th>Recorded</th><th>Requested</th><th>Reason</th><th></th></tr>
+    <% rw.forEach(function (r) { %><tr>
+      <td><b><%= r.full_name %></b><div class="small muted"><%= r.emp_code %> · <%= u.fdate(r.created_at) %></div></td>
+      <td class="nowrap"><b><%= u.fdate(r.att_date) %></b></td>
+      <td class="small nowrap"><%- r.prev_status ? u.badge(r.prev_status) : '<span class="muted">Nothing</span>' %><div class="muted"><%= t5(r.prev_in) %> → <%= t5(r.prev_out) %></div></td>
+      <td class="small nowrap"><b><%= REG_STATUS[r.req_status] || r.req_status %></b><div><%= t5(r.req_in) %> → <%= t5(r.req_out) %></div></td>
+      <td style="max-width:240px"><%= r.reason || '' %></td>
+      <td class="nowrap"><form method="post" action="/me/team/reg/<%= r.id %>" class="inline-form"><%- csrfField %>
+        <div class="f"><input type="text" name="note" placeholder="Note (optional)" style="width:130px"></div>
+        <button class="btn btn-sm btn-green" name="action" value="approve">Approve</button>
+        <button class="btn btn-sm btn-red" name="action" value="reject">Reject</button>
+      </form></td>
+    </tr><% }) %>
+  </table><% } %>
+</div>
+
 <div class="grid g2">
   <div class="card table-wrap" style="padding:0">
     <div class="card-h" style="padding:12px 16px 0"><h2>My team today</h2></div>

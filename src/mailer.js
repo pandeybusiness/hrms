@@ -106,6 +106,18 @@ ${INFO([['Leave type', '{{leave_type}}'], ['From', '{{from_date}}'], ['To', '{{t
 ${INFO([['Leave type', '{{leave_type}}'], ['From', '{{from_date}}'], ['To', '{{to_date}}'], ['Days', '{{days}}'], ['Reason', '{{reason}}'], ['Status', '{{stage}}']])}
 ${BTN('{{link}}', 'Review Request')}${SIGN}`,
   },
+  regularization_request: {
+    label: 'Manager / HR: attendance regularization to approve',
+    subject: 'Attendance regularization: {{employee_name}} ({{att_date}})',
+    body: `<p>Dear {{approver_name}},</p><p>{{employee_name}} has requested a correction to their attendance and it is waiting for your approval.</p>
+${INFO([['Date', '{{att_date}}'], ['Recorded', '{{recorded}}'], ['Requested', '{{requested}}'], ['Reason', '{{reason}}'], ['Status', '{{stage}}']])}
+${BTN('{{link}}', 'Review Request')}${SIGN}`,
+  },
+  regularization_status: {
+    label: 'Employee: regularization approved / rejected',
+    subject: 'Your attendance regularization for {{att_date}} has been {{status}}',
+    body: `<p>Dear {{employee_name}},</p><p>Your attendance regularization request for <strong>{{att_date}}</strong> has been <strong>{{status}}</strong>.</p><p>{{note}}</p>${SIGN}`,
+  },
   payslip: {
     label: 'Employee: payslip published',
     subject: 'Payslip for {{month}} – {{company_name}}',
@@ -233,6 +245,7 @@ async function sendTemplate(key, to, vars = {}, opts = {}) {
 /** Sample values used to preview templates in Settings. */
 const SAMPLE_VARS = {
   approver_name: 'Amit Verma', reason: 'Family function', stage: 'Waiting for manager approval',
+  att_date: '05 Dec 2026', recorded: 'Absent · In – · Out –', requested: 'Present (missed / wrong punch) · In 10:02 · Out 19:05',
   candidate_name: 'Ravi Kumar', candidate_email: 'ravi@example.com', candidate_phone: '98765 43210', job_title: 'Academic Counsellor',
   round_name: 'HR Round', interview_datetime: '08 Dec 2026, 11:00 AM', duration: '30', mode: 'In-person', location: 'Noida office', interviewer: 'Priya Sharma',
   designation: 'Academic Counsellor', ctc_annual: '₹3,84,000.00', joining_date: '15 Dec 2026', expiry_date: '12 Dec 2026', offer_link: 'https://hrms.custin.in/offer/sample',

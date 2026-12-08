@@ -95,6 +95,46 @@ const csvCell = (v) => {
 };
 const hrs = (m) => (m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : '');
 
+/* ---------- Attendance regularization (HR) ---------- */
+
+const REG_TABS = { pending: 'Waiting for HR', pending_manager: 'With manager', approved: 'Approved', rejected: 'Rejected', all: 'All' };
+
+router.get('/attendance/regularizations', ah(async (req, res) => {
+  const status = REG_TABS[req.query.status] ? req.query.status : 'pending';
+  const where = status === 'all' ? "g.status <> 'cancelled'" : 'g.status = ?';
+  const regs = await db.q(
+    `SELECT g.*, e.full_name, e.emp_code, m.full_name manager_name, u.name reviewer FROM att_regularizations g JOIN employees e ON e.id = g.employee_id
+     LEFT JOIN employees m ON m.id = g.manager_emp_id LEFT JOIN users u ON u.id = g.reviewed_by
+     WHERE ${where} ORDER BY g.created_at DESC LIMIT 300`, status === 'all' ? [] : [status]
+  );
+  const counts = {};
+  (await db.q('SELECT status, COUNT(*) n FROM att_regularizations GROUP BY status')).forEach((r) => { counts[r.status] = Number(r.n); });
+  res.render('attendance/regularizations', { title: 'Attendance Regularization', regs, status, counts, REG_TABS, REG_STATUS: svc.REG_STATUS });
+}));
+
+router.post('/attendance/regularizations/:id/review', ah(async (req, res) => {
+  const r = await db.row("SELECT * FROM att_regularizations WHERE id = ? AND status IN ('pending','pending_manager')", [req.params.id]);
+  const back = `/attendance/regularizations?status=${encodeURIComponent(req.body.back || 'pending')}`;
+  if (!r) return res.redirect(back);
+  const note = U.str(req.body.note, 255) || null;
+  const run = await db.row('SELECT status FROM payroll_runs WHERE month = ?', [r.att_date.slice(0, 7)]);
+  if (req.body.action === 'approve') {
+    if (run && run.status === 'finalized') {
+      flash(req, 'error', `Payroll for ${U.monthLabel(r.att_date.slice(0, 7))} is finalized – re-open it first, or adjust LOP in next month's payroll.`);
+      return res.redirect(back);
+    }
+    await svc.applyReg(r);
+    await db.update('att_regularizations', { status: 'approved', reviewed_by: req.session.user.id, reviewed_at: U.nowSql(), review_note: note }, r.id);
+    await svc.regDecisionMail(r, 'approved', note);
+    flash(req, 'success', `Approved – attendance for ${U.fdate(r.att_date)} updated.${run ? ' Click "Refresh from attendance" on the draft payroll to pick it up.' : ''}`);
+  } else {
+    await db.update('att_regularizations', { status: 'rejected', reviewed_by: req.session.user.id, reviewed_at: U.nowSql(), review_note: note }, r.id);
+    await svc.regDecisionMail(r, 'rejected', note);
+    flash(req, 'success', 'Regularization rejected.');
+  }
+  res.redirect(back);
+}));
+
 router.get('/attendance/monthly', ah(async (req, res) => {
   const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : U.ymd().slice(0, 7);
   const dim = U.daysInMonth(month);

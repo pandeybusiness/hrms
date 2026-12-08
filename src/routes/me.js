@@ -52,6 +52,78 @@ router.post('/api/me/punch', ah(async (req, res) => {
   res.status(r.ok ? 200 : 422).json({ ...r, state: await todayPayload(req.session.user.employee_id) });
 }));
 
+/* ---------- App: month calendar + regularization ---------- */
+
+async function monthPayload(empId, monthQ) {
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthQ || '') ? monthQ : U.ymd().slice(0, 7);
+  const emp = await db.row('SELECT id, date_of_joining, exit_date FROM employees WHERE id = ?', [empId]);
+  const dim = U.daysInMonth(month);
+  const m = (await svc.monthSummary(month, [emp]))[emp.id];
+  const st = await settings.all();
+  const regDays = Math.max(1, Number(st.regularize_days || 30) || 30);
+  const today = U.ymd();
+  const minDate = U.addDays(today, -regDays);
+  const run = await db.row('SELECT status FROM payroll_runs WHERE month = ?', [month]);
+  const locked = !!(run && run.status === 'finalized');
+  const regs = await db.q(
+    `SELECT id, att_date, req_in, req_out, req_status, reason, status, manager_note, review_note, created_at FROM att_regularizations
+     WHERE employee_id = ? ORDER BY created_at DESC LIMIT 60`, [emp.id]
+  );
+  const regBy = {};
+  regs.forEach((r) => { if (r.att_date.slice(0, 7) === month && !regBy[r.att_date]) regBy[r.att_date] = r; });
+  const notes = {};
+  (await db.q('SELECT att_date, note, source FROM attendance WHERE employee_id = ? AND att_date BETWEEN ? AND ?', [emp.id, `${month}-01`, `${month}-${String(dim).padStart(2, '0')}`]))
+    .forEach((r) => { notes[r.att_date] = r.note || ''; });
+  const doj = emp.date_of_joining ? String(emp.date_of_joining) : '';
+  const days = [];
+  for (let d = 1; d <= dim; d++) {
+    const date = `${month}-${String(d).padStart(2, '0')}`;
+    const x = m.days[d];
+    const rg = regBy[date];
+    days.push({
+      d, date, st: x.st, in: x.in, out: x.out, work: x.work, late: x.late, note: notes[date] || '',
+      reg: rg ? { status: rg.status, req_status: rg.req_status } : null,
+      can: !locked && date <= today && date >= minDate && (!doj || date >= doj) && !(rg && ['pending', 'pending_manager'].includes(rg.status)),
+    });
+  }
+  return {
+    ok: true, month, label: U.monthLabel(month), dim, first: U.parseDate(`${month}-01`).getDay(), today, locked, regDays,
+    sum: {
+      present: m.present + m.wfh, half_day: m.half_day, leave: m.leave, absent: m.absent + m.lwp + m.unmarkedLop, late: m.late,
+      work_min: m.work_min, lop: m.lop, paid: m.paidDays, holiday: m.holiday, week_off: m.week_off, latePenalty: m.latePenalty, note: m.note,
+    },
+    rules: { shift_start: st.shift_start, shift_end: st.shift_end, grace: Number(st.grace_minutes || 0), late_per_half: Number(st.late_per_halfday || 0), full_h: Number(st.full_day_hours || 0) },
+    statuses: svc.REG_STATUS,
+    regs: regs.slice(0, 15),
+  };
+}
+
+router.get('/api/me/month', ah(async (req, res) => {
+  res.json(await monthPayload(req.session.user.employee_id, req.query.month));
+}));
+
+router.post('/api/me/regularize', ah(async (req, res) => {
+  const r = await svc.createReg(req.session.user.employee_id, req.body, req);
+  res.status(r.ok ? 200 : 422).json(r);
+}));
+
+router.post('/api/me/regularize/:id/cancel', ah(async (req, res) => {
+  const n = await db.q("UPDATE att_regularizations SET status = 'cancelled' WHERE id = ? AND employee_id = ? AND status IN ('pending','pending_manager')", [req.params.id, req.session.user.employee_id]);
+  res.json({ ok: n.affectedRows > 0, message: n.affectedRows ? 'Request cancelled.' : 'This request can no longer be cancelled.' });
+}));
+
+router.post('/me/regularize', ah(async (req, res) => {
+  const r = await svc.createReg(req.session.user.employee_id, req.body, req);
+  flash(req, r.ok ? 'success' : 'error', r.message);
+  res.redirect(`/me/attendance?month=${String(req.body.att_date || '').slice(0, 7)}`);
+}));
+
+router.post('/me/regularize/:id/cancel', ah(async (req, res) => {
+  await db.q("UPDATE att_regularizations SET status = 'cancelled' WHERE id = ? AND employee_id = ? AND status IN ('pending','pending_manager')", [req.params.id, req.session.user.employee_id]);
+  flash(req, 'success', 'Regularization request cancelled.');
+  res.redirect('/me/attendance');
+}));
+
 router.get('/me/attendance', ah(async (req, res) => {
   const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : U.ymd().slice(0, 7);
   const dim = U.daysInMonth(month);
@@ -60,7 +132,11 @@ router.get('/me/attendance', ah(async (req, res) => {
     emp.id, `${month}-01`, `${month}-${String(dim).padStart(2, '0')}`,
   ]);
   const m = (await svc.monthSummary(month, [emp]))[emp.id];
-  res.render('me/attendance', { title: 'My Attendance', month, rows, m, dim, CODE: svc.ATT_CODE, rules: await svc.attRules() });
+  const regs = await db.q('SELECT * FROM att_regularizations WHERE employee_id = ? ORDER BY created_at DESC LIMIT 30', [emp.id]);
+  res.render('me/attendance', {
+    title: 'My Attendance', month, rows, m, dim, CODE: svc.ATT_CODE, rules: await svc.attRules(), regs, REG_STATUS: svc.REG_STATUS,
+    regDays: Number(await settings.get('regularize_days', '30')) || 30, prefill: U.dateOrNull(req.query.date),
+  });
 }));
 
 router.get('/me/leaves', ah(async (req, res) => {
@@ -139,7 +215,11 @@ router.get('/me/team', ah(async (req, res) => {
     `SELECT r.*, t.name type_name, e.full_name, e.emp_code FROM leave_requests r JOIN leave_types t ON t.id = r.leave_type_id JOIN employees e ON e.id = r.employee_id
      WHERE r.manager_emp_id = ? ORDER BY r.status = 'pending_manager' DESC, r.created_at DESC LIMIT 100`, [me ? me.id : 0]
   );
-  res.render('me/team', { title: 'My Team', team, requests });
+  const regs = await db.q(
+    `SELECT g.*, e.full_name, e.emp_code FROM att_regularizations g JOIN employees e ON e.id = g.employee_id
+     WHERE g.manager_emp_id = ? AND g.status <> 'cancelled' ORDER BY g.status = 'pending_manager' DESC, g.created_at DESC LIMIT 60`, [me ? me.id : 0]
+  );
+  res.render('me/team', { title: 'My Team', team, requests, regs, REG_STATUS: svc.REG_STATUS });
 }));
 
 router.post('/me/team/leave/:id', ah(async (req, res) => {
@@ -159,6 +239,22 @@ router.post('/me/team/leave/:id', ah(async (req, res) => {
       employee_name: lr.full_name, leave_type: lr.type_name, from_date: U.fdate(lr.from_date), to_date: U.fdate(lr.to_date), days: lr.days, status: 'rejected', note: note ? `Note from your manager: ${note}` : '',
     });
     flash(req, 'success', 'Leave request rejected.');
+  }
+  res.redirect('/me/team');
+}));
+
+router.post('/me/team/reg/:id', ah(async (req, res) => {
+  const r = await db.row("SELECT * FROM att_regularizations WHERE id = ? AND manager_emp_id = ? AND status = 'pending_manager'", [req.params.id, req.session.user.employee_id]);
+  if (!r) return res.redirect('/me/team');
+  const note = U.str(req.body.note, 255) || null;
+  if (req.body.action === 'approve') {
+    await db.update('att_regularizations', { status: 'pending', manager_note: note, manager_at: U.nowSql() }, r.id);
+    await svc.notifyRegApprover(r.id, req);
+    flash(req, 'success', 'Regularization approved – sent to HR for final approval.');
+  } else {
+    await db.update('att_regularizations', { status: 'rejected', manager_note: note, manager_at: U.nowSql(), reviewed_by: req.session.user.id, reviewed_at: U.nowSql(), review_note: note }, r.id);
+    await svc.regDecisionMail(r, 'rejected', note);
+    flash(req, 'success', 'Regularization rejected.');
   }
   res.redirect('/me/team');
 }));

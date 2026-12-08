@@ -23,8 +23,8 @@ const TABS = {
   email: ['smtp_provider', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'mail_from_email', 'mail_from_name'],
   offer: ['company_tagline', 'signatory_name', 'signatory_designation', 'default_work_location', 'employment_type_text', 'working_days_text', 'working_hours_text', 'offer_validity_days'],
   api: ['website_api_origin', 'careers_page_enabled'],
-  attendance: ['shift_start', 'shift_end', 'grace_minutes', 'full_day_hours', 'half_day_hours', 'late_per_halfday', 'unmarked_absent', 'leave_approval', 'geofence_enabled'],
-  payroll: ['salary_basic_pct', 'salary_hra_pct', 'salary_conveyance', 'salary_medical', 'gratuity_pct', 'ctc_include_pf', 'pf_rate', 'pf_wage_cap', 'esi_emp_rate', 'esi_er_rate', 'esi_limit', 'pt_amount', 'pt_threshold'],
+  attendance: ['shift_start', 'shift_end', 'grace_minutes', 'full_day_hours', 'half_day_hours', 'late_per_halfday', 'unmarked_absent', 'leave_approval', 'regularize_days', 'geofence_enabled'],
+  payroll: ['salary_basic_pct', 'salary_hra_pct', 'salary_conveyance', 'salary_medical', 'gratuity_pct', 'ctc_include_pf', 'pf_rate', 'pf_wage_cap', 'esi_emp_rate', 'esi_er_rate', 'esi_limit', 'pt_amount', 'pt_threshold', 'company_bank_account', 'company_bank_ifsc'],
 };
 
 router.get('/settings', adminOnly, ah(async (req, res) => {

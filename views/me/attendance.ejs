@@ -29,11 +29,38 @@
     <div class="cal">
       <% ['S','M','T','W','T','F','S'].forEach(function (d) { %><b><%= d %></b><% }) %>
       <% for (let i = 0; i < first; i++) { %><span></span><% } %>
-      <% for (let d = 1; d <= dim; d++) { const x = m.days[d]; %><span class="<%= x.st ? 'a-' + x.st : '' %><%= x.late ? ' is-late' : '' %>" title="<%= x.st && x.st !== 'na' ? CODE[x.st] : '' %>"><%= d %></span><% } %>
+      <% for (let d = 1; d <= dim; d++) { const x = m.days[d]; const ds = month + '-' + String(d).padStart(2, '0'); %><a href="?month=<%= month %>&date=<%= ds %>#reg" class="<%= x.st ? 'a-' + x.st : '' %><%= x.late ? ' is-late' : '' %><%= prefill === ds ? ' cal-sel' : '' %>" title="<%= x.st && x.st !== 'na' ? CODE[x.st] : '' %><%= x.in ? ' · ' + x.in + '–' + (x.out || '') : '' %>"><%= d %></a><% } %>
     </div>
     <div class="att-legend" style="padding:10px 0 0;border:0">
       <span><i class="a-present">P</i>Present</span><span><i class="a-half_day">HD</i>Half day</span><span><i class="a-leave">L</i>Leave</span><span><i class="a-absent">A</i>Absent</span><span><i class="a-unmarked">–</i>Not marked</span><span><i class="late-dot"></i>Late</span>
     </div>
+    <form method="post" action="/me/regularize" id="reg" class="reg-form">
+      <%- csrfField %>
+      <h2 class="mt">Request regularization</h2>
+      <p class="hint" style="margin-top:0">Missed a punch, wrong time, on duty or WFH? Tap a date above or pick it here. Goes to your manager, then HR. Allowed for the last <%= regDays %> days.</p>
+      <div class="grid g2">
+        <div class="f"><label>Date</label><input type="date" name="att_date" value="<%= prefill || '' %>" max="<%= u.ymd() %>" required></div>
+        <div class="f"><label>Mark as</label><select name="req_status"><% Object.keys(REG_STATUS).forEach(function (k) { %><option value="<%= k %>"><%= REG_STATUS[k] %></option><% }) %></select></div>
+        <div class="f"><label>Check in</label><input type="time" name="req_in" value="<%= prefill && m.days[Number(prefill.slice(8))] ? m.days[Number(prefill.slice(8))].in : '' %>"></div>
+        <div class="f"><label>Check out</label><input type="time" name="req_out" value="<%= prefill && m.days[Number(prefill.slice(8))] ? m.days[Number(prefill.slice(8))].out : '' %>"></div>
+      </div>
+      <div class="f"><label>Reason</label><textarea name="reason" rows="2" required placeholder="e.g. Forgot to check out, left at 7:05 PM"></textarea></div>
+      <button class="btn">Send for approval</button>
+    </form>
   </div>
+</div>
+
+<div class="card table-wrap" style="padding:0">
+  <div class="card-h" style="padding:12px 16px 0"><h2>My regularization requests</h2></div>
+  <% if (!regs.length) { %><div class="empty">No regularization requests yet.</div><% } else { %>
+  <table class="t"><tr><th>Date</th><th>Requested</th><th>Reason</th><th>Status</th><th></th></tr>
+    <% regs.forEach(function (r) { %><tr>
+      <td class="nowrap"><%= u.fdate(r.att_date) %></td>
+      <td class="small"><b><%= REG_STATUS[r.req_status] || r.req_status %></b><div><%= r.req_in ? r.req_in.slice(0, 5) : '–' %> → <%= r.req_out ? r.req_out.slice(0, 5) : '–' %></div></td>
+      <td><%= r.reason %><% if (r.manager_note) { %><div class="small muted">Manager: <%= r.manager_note %></div><% } %><% if (r.review_note && r.review_note !== r.manager_note) { %><div class="small muted">HR: <%= r.review_note %></div><% } %></td>
+      <td><%- u.badge(r.status, r.status === 'pending' ? 'With HR' : null) %></td>
+      <td><% if (['pending', 'pending_manager'].includes(r.status)) { %><form method="post" action="/me/regularize/<%= r.id %>/cancel" data-confirm="Cancel this request?"><%- csrfField %><button class="btn btn-sm btn-light">Cancel</button></form><% } %></td>
+    </tr><% }) %>
+  </table><% } %>
 </div>
 <%- include('../partials/footer') %>

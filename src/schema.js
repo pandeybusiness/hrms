@@ -225,6 +225,28 @@ const TABLES = [
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX(employee_id), INDEX(status)
   ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS att_regularizations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    att_date DATE NOT NULL,
+    req_in TIME NULL,
+    req_out TIME NULL,
+    req_status VARCHAR(20) NOT NULL DEFAULT 'present',
+    reason VARCHAR(500) NULL,
+    prev_status VARCHAR(20) NULL,
+    prev_in TIME NULL,
+    prev_out TIME NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    manager_emp_id INT NULL,
+    manager_user_id INT NULL,
+    manager_note VARCHAR(255) NULL,
+    manager_at DATETIME NULL,
+    reviewed_by INT NULL,
+    review_note VARCHAR(255) NULL,
+    reviewed_at DATETIME NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(employee_id), INDEX(status), INDEX(manager_emp_id)
+  ) ${T}`,
   `CREATE TABLE IF NOT EXISTS holidays (
     id INT AUTO_INCREMENT PRIMARY KEY,
     hdate DATE NOT NULL UNIQUE,
@@ -377,6 +399,9 @@ const DEFAULT_SETTINGS = {
   leave_approval: 'manager_hr',
   // CTC structure: optionally include employer PF + gratuity in CTC (Retirals in the offer annexure) – off by default
   ctc_include_pf: '0',
+  company_bank_account: '',
+  company_bank_ifsc: '',
+  regularize_days: '30',
   gratuity_pct: '0',
 };
 

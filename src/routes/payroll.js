@@ -7,6 +7,8 @@ const svc = require('../services');
 const { payslipPdf } = require('../pdf');
 const payslipRoute = require('./payslip');
 const { ah, flash } = require('../middleware');
+const settings = require('../settings');
+const xlsx = require('../xlsx');
 
 router.get('/payroll', ah(async (req, res) => {
   const runs = await db.q(
@@ -147,19 +149,37 @@ router.get('/payroll/:id/export', ah(async (req, res) => {
   if (!run) return res.redirect('/payroll');
   const slips = await slipsOf(run.id);
   const bank = req.query.type === 'bank';
-  const head = bank
-    ? ['Emp Code', 'Name', 'Account Holder', 'Bank', 'Account No', 'IFSC', 'Net Pay']
-    : ['Emp Code', 'Name', 'Department', 'Designation', 'Days', 'LOP', 'Paid Days', 'Basic', 'HRA', 'Conveyance', 'Medical', 'Special', 'Other Earnings', 'Gross', 'PF', 'ESI', 'PT', 'TDS', 'Other Deductions', 'Total Deductions', 'Net Pay', 'PF (Employer)', 'ESI (Employer)'];
-  const lines = [head.join(',')];
-  for (const s of slips) {
-    const row = bank
-      ? [s.emp_code, s.full_name, s.account_holder || s.full_name, s.bank_name, s.bank_account, s.bank_ifsc, s.net_pay]
-      : [s.emp_code, s.full_name, s.dept, s.designation, s.days_in_month, s.lop_days, s.paid_days, s.basic, s.hra, s.conveyance, s.medical, s.special, s.other_earnings, s.gross,
-        s.pf_employee, s.esi_employee, s.professional_tax, s.tds, s.other_deductions, s.total_deductions, s.net_pay, s.pf_employer, s.esi_employer];
-    lines.push(row.map(csvCell).join(','));
+  const asCsv = req.query.format === 'csv';
+  const st = await settings.all();
+  const mon = U.monthLabel(run.month);
+  const narration = `Salary ${mon}`.slice(0, 30);
+  let head, rows, widths;
+  if (bank) {
+    const coIfsc = String(st.company_bank_ifsc || '').slice(0, 4).toUpperCase();
+    const pay = slips.filter((s) => Number(s.net_pay) > 0);
+    head = ['Sr No', 'Emp Code', 'Beneficiary Name', 'Bank Name', 'Account Number', 'IFSC', 'Amount', 'Payment Mode', 'Narration', 'Debit Account', 'Email', 'Remarks'];
+    rows = pay.map((s, i) => {
+      const ifsc = String(s.bank_ifsc || '').trim().toUpperCase();
+      const acct = String(s.bank_account || '').replace(/\s+/g, '');
+      const miss = [!acct && 'account number missing', !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc) && (ifsc ? 'IFSC looks wrong' : 'IFSC missing')].filter(Boolean).join(', ');
+      const mode = coIfsc && ifsc.slice(0, 4) === coIfsc ? 'IFT' : Number(s.net_pay) >= 200000 ? 'RTGS' : 'NEFT';
+      return [i + 1, s.emp_code, String(s.account_holder || s.full_name).toUpperCase(), s.bank_name || '', acct, ifsc, Number(s.net_pay), mode, narration,
+        st.company_bank_account || '', s.email || s.personal_email || '', miss];
+    });
+    rows.push(['', '', '', '', '', 'TOTAL', U.round2(pay.reduce((a, s) => a + Number(s.net_pay), 0)), '', '', '', '', `${pay.length} payment(s)`]);
+    widths = [7, 11, 30, 22, 20, 14, 12, 12, 18, 20, 28, 30];
+  } else {
+    head = ['Emp Code', 'Name', 'Department', 'Designation', 'Days', 'LOP', 'Paid Days', 'LOP details', 'Basic', 'HRA', 'Conveyance', 'Medical', 'Special', 'Other Earnings', 'Gross', 'PF', 'ESI', 'PT', 'TDS', 'Other Deductions', 'Total Deductions', 'Net Pay', 'PF (Employer)', 'ESI (Employer)', 'Bank', 'Account No', 'IFSC'];
+    rows = slips.map((s) => [s.emp_code, s.full_name, s.dept || '', s.designation || '', ...[s.days_in_month, s.lop_days, s.paid_days].map(Number), s.lop_note || '',
+      ...[s.basic, s.hra, s.conveyance, s.medical, s.special, s.other_earnings, s.gross, s.pf_employee, s.esi_employee, s.professional_tax, s.tds, s.other_deductions, s.total_deductions, s.net_pay, s.pf_employer, s.esi_employer].map(Number),
+      s.bank_name || '', String(s.bank_account || ''), String(s.bank_ifsc || '').toUpperCase()]);
+    widths = [11, 26, 16, 20, 6, 6, 9, 30, ...Array(16).fill(11), 20, 20, 14];
   }
+  const fname = `${bank ? 'bank-transfer' : 'payroll'}-${run.month}`;
+  if (!asCsv) return xlsx.send(res, `${fname}.xlsx`, [{ name: bank ? `Salary ${run.month}` : `Payroll ${run.month}`, rows: [head, ...rows], widths }]);
+  const lines = [head, ...rows].map((r) => r.map(csvCell).join(','));
   res.set('Content-Type', 'text/csv; charset=utf-8');
-  res.set('Content-Disposition', `attachment; filename="${bank ? 'bank-transfer' : 'payroll'}-${run.month}.csv"`);
+  res.set('Content-Disposition', `attachment; filename="${fname}.csv"`);
   res.send('﻿' + lines.join('\r\n'));
 }));
 

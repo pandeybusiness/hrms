@@ -11,7 +11,8 @@
   <span class="muted small"><%= draft ? 'Draft – LOP comes from attendance (absent, LWP, half days, late marks, not-marked days). Edit LOP / other earnings / deductions / TDS, then Recalculate. Finalize to publish payslips.' : 'Finalized on ' + u.fdatetime(run.finalized_at) %></span>
   <span class="grow"></span>
   <a href="/payroll/<%= run.id %>/export" class="btn btn-light">⬇ Salary register (Excel)</a>
-  <a href="/payroll/<%= run.id %>/export?type=bank" class="btn btn-light">⬇ Bank transfer (Excel)</a>
+  <a href="/payroll/<%= run.id %>/export?type=bank" class="btn btn-light" title="Beneficiary name, account no., IFSC, amount, NEFT/IFT – ready for bank bulk upload">⬇ Bank transfer sheet (Excel)</a>
+  <a href="/payroll/<%= run.id %>/export?type=bank&format=csv" class="btn btn-light btn-sm" title="Same sheet as CSV">CSV</a>
   <% if (draft) { %>
     <form method="post" action="/payroll/<%= run.id %>/refresh" class="inline" data-confirm="Re-pull LOP from attendance and add any new employees? Manual LOP edits will be replaced."><%- csrfField %><button class="btn btn-light">↻ Refresh from attendance</button></form>
     <form method="post" action="/payroll/<%= run.id %>/finalize" class="inline" data-confirm="Finalize payroll? Payslips will become visible to employees."><%- csrfField %><button class="btn btn-green">✔ Finalize</button></form>
@@ -22,6 +23,8 @@
   <% } %>
 </div>
 
+<% const noBank = slips.filter(function (s) { return Number(s.net_pay) > 0 && (!s.bank_account || !s.bank_ifsc); }); %>
+<% if (noBank.length) { %><div class="alert alert-warning">Bank details missing for <%= noBank.length %> employee(s): <%= noBank.map(function (s) { return s.full_name; }).join(', ') %>. Add them on the employee's profile before downloading the bank transfer sheet.</div><% } %>
 <form method="post" action="/payroll/<%= run.id %>/save" class="card table-wrap">
   <%- csrfField %>
   <table class="t" style="font-size:13px">
