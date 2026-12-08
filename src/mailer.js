@@ -251,8 +251,7 @@ async function sendMail({ to, cc, subject, html, template, attachments, redact, 
   }
   try {
     const nr = sender === 'noreply' && hasNoreply(s);
-    const t = await getTransport(nr);
-    await t.sendMail({
+    const msg = {
       from: nr ? { name: s.noreply_name || s.mail_from_name || s.company_name, address: s.noreply_email } : { name: s.mail_from_name || s.company_name, address: s.mail_from_email || s.smtp_user },
       replyTo: nr ? undefined : s.hr_email || undefined,
       headers: nr ? { 'Auto-Submitted': 'auto-generated' } : undefined,
@@ -262,7 +261,16 @@ async function sendMail({ to, cc, subject, html, template, attachments, redact, 
       html: await layout(html),
       attachments: attachments || undefined,
       text: html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&'),
-    });
+    };
+    try {
+      await (await getTransport(nr)).sendMail(msg);
+    } catch (e1) {
+      // SMTP servers sometimes drop the connection (several mails in a row, brief network hiccup): retry once on a fresh connection
+      if (!/connection closed|ECONNRESET|ETIMEDOUT|ESOCKET|ECONNECTION|socket|timeout|421/i.test(`${e1.code || ''} ${e1.message || ''}`)) throw e1;
+      delete transports[nr ? 'noreply' : 'main'];
+      await new Promise((r) => setTimeout(r, 3000));
+      await (await getTransport(nr)).sendMail(msg);
+    }
     await log(recipients.join(', '), subject, template, 'sent', null, logHtml);
     return { ok: true };
   } catch (e) {
