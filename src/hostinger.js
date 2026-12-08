@@ -224,8 +224,11 @@ async function send(box, payload) {
 async function boxFor(address) {
   if (!address || !(await settings.get('hostinger_mail_token'))) return null;
   const a = String(address).toLowerCase();
-  const m = await me();
-  return ((m && m.mailboxes) || []).find((b) => String(b.address).toLowerCase() === a) || null;
+  const find = (m) => ((m && m.mailboxes) || []).find((b) => String(b.address).toLowerCase() === a) || null;
+  const hit = find(await me());
+  // a mailbox created a few minutes ago is not in the cached list yet: re-read it (at most once a minute)
+  if (!hit && meCache && meCache.at < Date.now() - 60e3) return find(await me(true));
+  return hit;
 }
 
 /** Inbox / sent totals for a mailbox (cached 5 min). */
