@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b74de">
+<meta name="csrf" content="<%= csrf %>">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="<%= (s.company_name + ' HR').slice(0, 14) %>">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app-icon-180.png">
+<link rel="icon" href="/app-icon-192.png">
+<title><%= s.company_name %> · <%= title %></title>
+<link rel="stylesheet" href="/app.css?v=<%= locals.appCssV || 3 %>">
+</head>
+<body>
+<%
+  const nm = (locals.emp && emp.full_name) || user.name || '';
+  const hr = new Date().getHours();
+%>
+<header class="hero<%= locals.heroSm ? ' sm' : '' %>">
+  <div class="hero-top">
+    <% if (locals.photoId) { %><img class="av" src="/files/<%= photoId %>" alt=""><% } else { %><span class="av"><%= (nm || 'U')[0].toUpperCase() %></span><% } %>
+    <div class="who"><small><%= hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening' %>,</small><strong><%= nm.split(' ')[0] %></strong></div>
+    <%- locals.heroAction || '' %>
+    <a href="/logout" class="icon-btn" title="Logout" aria-label="Logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></a>
+  </div>

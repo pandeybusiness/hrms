@@ -17,6 +17,10 @@ app.disable('x-powered-by');
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '7d' }));
 app.locals.assetV = require('crypto').createHash('md5').update(require('fs').readFileSync(path.join(__dirname, 'public', 'style.css'))).digest('hex').slice(0, 8);
+const md5f = (f) => require('crypto').createHash('md5').update(require('fs').readFileSync(path.join(__dirname, 'public', f))).digest('hex').slice(0, 8);
+app.locals.appCssV = md5f('app.css');
+app.locals.punchV = md5f('punch.js');
+app.locals.leavesV = md5f('app-leaves.js');
 app.locals.jsV = require('crypto').createHash('md5').update(require('fs').readFileSync(path.join(__dirname, 'public', 'app.js'))).digest('hex').slice(0, 8);
 app.get('/healthz', (req, res) => res.json({ ok: true, db: dbReady, error: dbError }));
 

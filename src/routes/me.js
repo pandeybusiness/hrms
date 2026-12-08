@@ -19,8 +19,14 @@ router.get('/app', ah(async (req, res) => {
   if (!req.session.user.employee_id) {
     return res.render('error', { title: 'Attendance app', message: 'The attendance app is for employees. Link this login to an employee profile (Employees → Login tab) to use it.' });
   }
-  res.render('app', { title: 'Attendance' });
+  res.render('app', { title: 'Attendance', ...(await appHead(req.session.user.employee_id)) });
 }));
+
+/** Name, role and photo for the app header. */
+async function appHead(empId) {
+  const emp = await db.row('SELECT e.full_name, e.emp_code, e.designation, d.name dept FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = ?', [empId]);
+  return { emp: emp || {}, photoId: await svc.empPhotoId(empId) };
+}
 
 async function todayPayload(empId) {
   const emp = await db.row('SELECT e.*, d.name dept FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = ?', [empId]);
@@ -36,6 +42,7 @@ async function todayPayload(empId) {
     tolerance: rules.tolerance,
     locations: rules.locations.map((l) => ({ name: l.name, lat: Number(l.latitude), lng: Number(l.longitude), radius: l.radius_m })),
     recent,
+    shift: { start: (await settings.get('shift_start', '10:00')), end: (await settings.get('shift_end', '19:00')), grace: Number(await settings.get('grace_minutes', '0')) || 0 },
     serverTime: U.nowSql(),
   };
 }
@@ -133,7 +140,12 @@ router.get('/me/attendance', ah(async (req, res) => {
   ]);
   const m = (await svc.monthSummary(month, [emp]))[emp.id];
   const regs = await db.q('SELECT * FROM att_regularizations WHERE employee_id = ? ORDER BY created_at DESC LIMIT 30', [emp.id]);
+  const regBy = {};
+  regs.forEach((r) => { if (!regBy[r.att_date]) regBy[r.att_date] = r; });
+  const today = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [emp.id, U.ymd()]);
+  const run = await db.row('SELECT status FROM payroll_runs WHERE month = ?', [month]);
   res.render('me/attendance', {
+    ...(await appHead(emp.id)), today, regBy, locked: !!(run && run.status === 'finalized'), s2: await settings.all(),
     title: 'My Attendance', month, rows, m, dim, CODE: svc.ATT_CODE, rules: await svc.attRules(), regs, REG_STATUS: svc.REG_STATUS,
     regDays: Number(await settings.get('regularize_days', '30')) || 30, prefill: U.dateOrNull(req.query.date),
   });
@@ -148,46 +160,76 @@ router.get('/me/leaves', ah(async (req, res) => {
   res.render('me/leaves', { title: 'My Leaves', balances, requests });
 }));
 
-router.post('/me/leaves', ah(async (req, res) => {
-  const empId = req.session.user.employee_id;
-  const typeId = U.intOrNull(req.body.leave_type_id);
-  const from = U.dateOrNull(req.body.from_date);
-  const to = U.dateOrNull(req.body.to_date) || from;
-  const half = req.body.half_day ? 1 : 0;
+/** Validate and create a leave request. Returns { ok, message }. */
+async function applyLeave(empId, body, req) {
+  const typeId = U.intOrNull(body.leave_type_id);
+  const from = U.dateOrNull(body.from_date);
+  const to = U.dateOrNull(body.to_date) || from;
+  const half = body.half_day && body.half_day !== '0' ? 1 : 0;
   const type = typeId ? await db.row('SELECT * FROM leave_types WHERE id = ? AND active = 1', [typeId]) : null;
-  if (!type || !from || !to || to < from) {
-    flash(req, 'error', 'Select a leave type and a valid date range.');
-    return res.redirect('/me/leaves');
-  }
+  if (!type || !from || !to || to < from) return { ok: false, message: 'Select a leave type and a valid date range.' };
   const days = await svc.leaveDays(from, to, half && from === to);
-  if (days <= 0) {
-    flash(req, 'error', 'The selected dates are holidays / weekly offs.');
-    return res.redirect('/me/leaves');
-  }
+  if (days <= 0) return { ok: false, message: 'The selected dates are holidays / weekly offs.' };
   const overlap = await db.row(
     "SELECT id FROM leave_requests WHERE employee_id = ? AND status IN ('pending','pending_manager','approved') AND from_date <= ? AND to_date >= ?", [empId, to, from]
   );
-  if (overlap) {
-    flash(req, 'error', 'You already have a leave request overlapping these dates.');
-    return res.redirect('/me/leaves');
-  }
+  if (overlap) return { ok: false, message: 'You already have a leave request overlapping these dates.' };
   if (type.is_paid) {
-    const bal = (await svc.leaveBalances(empId, Number(from.slice(0, 4)))).find((b) => b.id === type.id);
-    if (bal && days > bal.available) {
-      flash(req, 'error', `Insufficient ${type.name} balance (available ${bal.available}). Apply as Leave Without Pay instead.`);
-      return res.redirect('/me/leaves');
-    }
+    const bal = (await svc.leaveBalances(empId, Number(from.slice(0, 4)))).find((x) => x.id === type.id);
+    if (bal && days > bal.available) return { ok: false, message: `Insufficient ${type.name} balance (available ${bal.available}). Apply as Leave Without Pay instead.` };
   }
   // approval: reporting manager first (if they have a login), then HR
   const emp = await db.row('SELECT * FROM employees WHERE id = ?', [empId]);
   const mgr = (await settings.get('leave_approval', 'manager_hr')) === 'manager_hr' ? await svc.managerOf(emp) : null;
   const id = await db.insert('leave_requests', {
-    employee_id: empId, leave_type_id: type.id, from_date: from, to_date: to, days, half_day: half && from === to ? 1 : 0, reason: U.str(req.body.reason, 1000),
+    employee_id: empId, leave_type_id: type.id, from_date: from, to_date: to, days, half_day: half && from === to ? 1 : 0, reason: U.str(body.reason, 1000),
     status: mgr ? 'pending_manager' : 'pending', manager_emp_id: mgr ? mgr.id : null, manager_user_id: mgr ? mgr.user_id : null,
   });
   await svc.notifyLeaveApprover(id, req);
-  flash(req, 'success', `Leave request for ${days} day(s) submitted${mgr ? ` to ${mgr.full_name} (reporting manager)` : ' to HR'}.`);
+  return { ok: true, message: `Leave request for ${days} day(s) submitted${mgr ? ` to ${mgr.full_name} (reporting manager)` : ' to HR'}.` };
+}
+
+router.post('/me/leaves', ah(async (req, res) => {
+  const r = await applyLeave(req.session.user.employee_id, req.body, req);
+  flash(req, r.ok ? 'success' : 'error', r.message);
   res.redirect('/me/leaves');
+}));
+
+/* app: leaves */
+router.get('/app/leaves', ah(async (req, res) => {
+  if (!req.session.user.employee_id) return res.redirect('/app');
+  res.render('app_leaves', { title: 'Leaves', ...(await appHead(req.session.user.employee_id)) });
+}));
+
+router.get('/api/me/leaves', ah(async (req, res) => {
+  const empId = req.session.user.employee_id;
+  const balances = await svc.leaveBalances(empId, new Date().getFullYear());
+  const requests = await db.q(
+    `SELECT r.id, r.from_date, r.to_date, r.days, r.half_day, r.reason, r.status, r.manager_note, r.review_note, r.created_at, t.name type_name, t.code type_code, t.is_paid
+     FROM leave_requests r JOIN leave_types t ON t.id = r.leave_type_id WHERE r.employee_id = ? ORDER BY r.from_date DESC, r.id DESC LIMIT 100`, [empId]
+  );
+  res.json({
+    ok: true, today: U.ymd(),
+    balances: balances.map((x) => ({ id: x.id, name: x.name, code: x.code, is_paid: !!x.is_paid, total: x.total, used: x.used, pending: x.pending, available: x.available })),
+    requests,
+  });
+}));
+
+router.get('/api/me/leave-days', ah(async (req, res) => {
+  const from = U.dateOrNull(req.query.from);
+  const to = U.dateOrNull(req.query.to) || from;
+  if (!from || to < from) return res.json({ ok: false, days: 0 });
+  res.json({ ok: true, days: await svc.leaveDays(from, to, req.query.half === '1' && from === to) });
+}));
+
+router.post('/api/me/leaves', ah(async (req, res) => {
+  const r = await applyLeave(req.session.user.employee_id, req.body, req);
+  res.status(r.ok ? 200 : 422).json(r);
+}));
+
+router.post('/api/me/leaves/:id/cancel', ah(async (req, res) => {
+  const n = await db.q("UPDATE leave_requests SET status = 'cancelled' WHERE id = ? AND employee_id = ? AND status IN ('pending','pending_manager')", [req.params.id, req.session.user.employee_id]);
+  res.json({ ok: n.affectedRows > 0, message: n.affectedRows ? 'Leave request cancelled.' : 'This request can no longer be cancelled.' });
 }));
 
 router.post('/me/leaves/:id/cancel', ah(async (req, res) => {

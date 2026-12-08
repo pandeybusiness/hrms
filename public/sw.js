@@ -1,7 +1,8 @@
 // Minimal service worker: makes the HRMS installable and caches static assets.
 // Pages and API calls always go to the network (attendance must be live).
-const CACHE = 'hrms-static-v2';
-const ASSETS = ['/app.css?v=2', '/punch.js?v=2', '/style.css?v=1', '/app-icon-192.png'];
+const CACHE = 'hrms-static-v3';
+// app.css / punch.js are versioned by content hash and come from the network (HTTP cache).
+const ASSETS = ['/app-icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

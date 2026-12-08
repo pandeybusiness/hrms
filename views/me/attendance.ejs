@@ -1,58 +1,102 @@
 <%- include('../partials/header') %>
 <%
   const y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)) - 1;
-  const first = new Date(y, mo, 1).getDay();
-  const hm = function (x) { return x ? Math.floor(x / 60) + 'h ' + String(x % 60).padStart(2, '0') + 'm' : '–'; };
+  const lead = (new Date(y, mo, 1).getDay() + 6) % 7; // Monday-first
+  const hmn = function (x) { x = Number(x) || 0; return x ? Math.floor(x / 60) + 'h ' + String(x % 60).padStart(2, '0') + 'm' : '–'; };
+  const t12 = function (t) { if (!t) return '--:--'; const p = String(t).split(':'); const h = Number(p[0]); return (h % 12 || 12) + ':' + p[1] + ' ' + (h >= 12 ? 'PM' : 'AM'); };
+  const toM = function (t) { if (!t) return null; const p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+  const todayStr = u.ymd();
+  const prevM = new Date(y, mo - 1, 1), nextM = new Date(y, mo + 1, 1);
+  const ym = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const LBL = { present: 'Present', absent: 'Absent', half_day: 'Half day', wfh: 'WFH', leave: 'Leave', lwp: 'LWP', holiday: 'Holiday', week_off: 'Weekend', unmarked: 'Not marked' };
+  const ICO = { present: '✓', wfh: '⌂', half_day: '◐', leave: '☂', lwp: '✕', absent: '✕', holiday: '★', week_off: '•', unmarked: '!' };
+  // today timeline
+  const sh = { start: toM(s2.shift_start) || 600, end: toM(s2.shift_end) || 1140, grace: Number(s2.grace_minutes || 0) };
+  const tIn = today ? toM(today.check_in) : null, tOut = today ? toM(today.check_out) : null;
+  const nowD = new Date(), nowMin = nowD.getHours() * 60 + nowD.getMinutes();
+  const lateNow = tIn !== null && tIn > sh.start + sh.grace ? tIn - sh.start : 0;
+  const workedNow = tIn === null ? 0 : (tOut !== null ? tOut : nowMin) - tIn;
+  const A = Math.max(0, sh.start - 120), B = Math.min(1440, sh.end + 180), SP = B - A;
+  const pc = function (m) { return Math.max(0, Math.min(100, ((m - A) / SP) * 100)).toFixed(2); };
+  const wd = function (a, b) { return Math.max(0, pc(b) - pc(a)).toFixed(2); };
+  const nm = emp.full_name || user.name;
 %>
-<div class="toolbar">
-  <form method="get" class="inline-form"><div class="f"><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></div></form>
-  <span class="grow"></span>
-  <a href="/app" class="btn">Check in / out</a>
-</div>
-<div class="kpis">
-  <div class="kpi"><div class="kpi-l">Present</div><b><%= m.present + m.wfh + m.half_day / 2 %></b><div class="kpi-s"><%= m.half_day ? m.half_day + ' half day(s)' : 'days' %></div></div>
-  <div class="kpi"><div class="kpi-l">Late marks</div><b><%= m.late %></b><div class="kpi-s"><%= rules.latePerHalf ? rules.latePerHalf + ' late = ½ day cut' : 'after ' + s.shift_start + ' + ' + s.grace_minutes + ' min' %></div></div>
-  <div class="kpi"><div class="kpi-l">Leave / Absent</div><b><%= m.leave %> / <%= m.absent + m.lwp + m.unmarkedLop %></b><div class="kpi-s">paid leave / absent</div></div>
-  <div class="kpi"><div class="kpi-l">Hours worked</div><b><%= Math.floor(m.work_min / 60) %>h</b><div class="kpi-s">LOP days: <%= m.lop %></div></div>
-</div>
-<div class="grid g-side">
-  <div class="card table-wrap" style="padding:0">
-    <% if (!rows.length) { %><div class="empty">No attendance records for <%= u.monthLabel(month) %>.</div><% } else { %>
-    <table class="t"><tr><th>Date</th><th>Status</th><th>Check in</th><th>Check out</th><th>Worked</th><th>Note</th></tr>
-      <% rows.forEach(function (r) { %><tr><td class="nowrap"><%= u.fdate(r.att_date) %></td><td><%- u.badge(r.status) %></td>
-        <td><%= r.check_in ? r.check_in.slice(0, 5) : '–' %><% if (Number(r.late_min) > 0) { %> <span class="badge badge-amber">Late <%= r.late_min %>m</span><% } %></td>
-        <td><%= r.check_out ? r.check_out.slice(0, 5) : '–' %></td><td><%= hm(r.work_min) %></td><td class="small"><%= r.note || '' %></td></tr><% }) %>
-    </table><% } %>
+<div class="ma-top">
+  <div class="ma-prof">
+    <% if (photoId) { %><img src="/files/<%= photoId %>" alt="" class="ma-av"><% } else { %><span class="ma-av"><%= (nm || 'U')[0].toUpperCase() %></span><% } %>
+    <div class="ma-name"><%= nm %></div>
+    <div class="ma-role"><%= emp.designation || '' %></div>
+    <div class="ma-meta"><%= [emp.emp_code, emp.dept].filter(Boolean).join(' · ') %></div>
+    <div class="ma-shift">Shift <%= s2.shift_start %> – <%= s2.shift_end %></div>
   </div>
-  <div class="card">
-    <h2><%= u.monthLabel(month) %></h2>
-    <div class="cal">
-      <% ['S','M','T','W','T','F','S'].forEach(function (d) { %><b><%= d %></b><% }) %>
-      <% for (let i = 0; i < first; i++) { %><span></span><% } %>
-      <% for (let d = 1; d <= dim; d++) { const x = m.days[d]; const ds = month + '-' + String(d).padStart(2, '0'); %><a href="?month=<%= month %>&date=<%= ds %>#reg" class="<%= x.st ? 'a-' + x.st : '' %><%= x.late ? ' is-late' : '' %><%= prefill === ds ? ' cal-sel' : '' %>" title="<%= x.st && x.st !== 'na' ? CODE[x.st] : '' %><%= x.in ? ' · ' + x.in + '–' + (x.out || '') : '' %>"><%= d %></a><% } %>
+  <div class="card ma-today">
+    <div class="ma-today-h">
+      <h2 style="margin:0">Today <span class="muted small" style="font-weight:500"><%= u.fdate(todayStr) %></span></h2>
+      <% if (tIn !== null && tOut !== null) { %><span class="badge badge-blue">Day complete</span>
+      <% } else if (tIn !== null) { %><span class="badge <%= lateNow ? 'badge-amber' : 'badge-green' %>"><%= lateNow ? 'Checked in · late ' + lateNow + 'm' : 'Checked in' %></span>
+      <% } else if (today && today.status) { %><%- u.badge(today.status) %><% } else { %><span class="badge badge-gray">Not checked in</span><% } %>
+      <span class="grow"></span>
+      <a href="/app" class="btn btn-sm"><%= tIn !== null && tOut === null ? 'Check out' : tIn === null ? 'Check in' : 'Open app' %></a>
     </div>
-    <div class="att-legend" style="padding:10px 0 0;border:0">
-      <span><i class="a-present">P</i>Present</span><span><i class="a-half_day">HD</i>Half day</span><span><i class="a-leave">L</i>Leave</span><span><i class="a-absent">A</i>Absent</span><span><i class="a-unmarked">–</i>Not marked</span><span><i class="late-dot"></i>Late</span>
+    <div class="ma-stats">
+      <div><b><%= tIn !== null ? t12(today.check_in) : '--:--' %></b><span>Check in</span></div>
+      <div><b><%= tOut !== null ? t12(today.check_out) : '--:--' %></b><span>Check out</span></div>
+      <div><b><%= hmn(workedNow) %></b><span>Worked</span></div>
+      <div><b class="<%= lateNow ? 'txt-amber' : '' %>"><%= lateNow ? lateNow + 'm' : '0m' %></b><span>Late</span></div>
     </div>
-    <form method="post" action="/me/regularize" id="reg" class="reg-form">
-      <%- csrfField %>
-      <h2 class="mt">Request regularization</h2>
-      <p class="hint" style="margin-top:0">Missed a punch, wrong time, on duty or WFH? Tap a date above or pick it here. Goes to your manager, then HR. Allowed for the last <%= regDays %> days.</p>
-      <div class="grid g2">
-        <div class="f"><label>Date</label><input type="date" name="att_date" value="<%= prefill || '' %>" max="<%= u.ymd() %>" required></div>
-        <div class="f"><label>Mark as</label><select name="req_status"><% Object.keys(REG_STATUS).forEach(function (k) { %><option value="<%= k %>"><%= REG_STATUS[k] %></option><% }) %></select></div>
-        <div class="f"><label>Check in</label><input type="time" name="req_in" value="<%= prefill && m.days[Number(prefill.slice(8))] ? m.days[Number(prefill.slice(8))].in : '' %>"></div>
-        <div class="f"><label>Check out</label><input type="time" name="req_out" value="<%= prefill && m.days[Number(prefill.slice(8))] ? m.days[Number(prefill.slice(8))].out : '' %>"></div>
+    <div class="ma-tl">
+      <div class="ma-tl-bar">
+        <i class="sh" style="left:<%= pc(sh.start) %>%;width:<%= wd(sh.start, sh.end) %>%"></i>
+        <% if (lateNow) { %><i class="lt" style="left:<%= pc(sh.start) %>%;width:<%= wd(sh.start, tIn) %>%"></i><% } %>
+        <% if (tIn !== null) { %><i class="wk" style="left:<%= pc(tIn) %>%;width:<%= wd(tIn, tOut !== null ? tOut : nowMin) %>%"></i><% } %>
+        <% if (tOut === null && nowMin >= A && nowMin <= B) { %><i class="now" style="left:<%= pc(nowMin) %>%"></i><% } %>
       </div>
-      <div class="f"><label>Reason</label><textarea name="reason" rows="2" required placeholder="e.g. Forgot to check out, left at 7:05 PM"></textarea></div>
-      <button class="btn">Send for approval</button>
-    </form>
+      <div class="ma-tl-ticks"><% for (let m2 = A; m2 <= B; m2 += 60) { %><span><%= String(Math.floor(m2 / 60)).padStart(2, '0') %>:00</span><% } %></div>
+      <div class="ma-tl-leg"><span><i class="sh"></i>Shift</span><span><i class="wk"></i>Worked</span><span><i class="lt"></i>Late</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="ma-tiles">
+  <% [['present', 'Present', m.present + m.wfh], ['half', 'Half day', m.half_day], ['late', 'Late marks', m.late], ['absent', 'Absent', m.absent + m.lwp + m.unmarkedLop],
+      ['leave', 'Leave', m.leave], ['holiday', 'Holidays', m.holiday], ['off', 'Week-off', m.week_off], ['hours', 'Hours', Math.floor(m.work_min / 60)], ['lop', 'LOP days', m.lop]].forEach(function (t) { %>
+    <div class="ma-tile t-<%= t[0] %>"><span><%= t[1] %></span><b><%= String(t[2]).padStart(2, '0') %></b></div>
+  <% }) %>
+</div>
+<% if (m.lop > 0) { %><div class="alert alert-warning"><b><%= m.lop %> day(s) salary cut this month</b> – <%= m.note %>.<% if (!locked) { %> Missed a punch? Click the date and request regularization.<% } %><% if (rules.latePerHalf) { %> (Every <%= rules.latePerHalf %> late marks = ½ day.)<% } %></div><% } %>
+
+<div class="card ma-cal">
+  <div class="ma-cal-h">
+    <div class="ma-mnav">
+      <a href="?month=<%= ym(prevM) %>" aria-label="Previous month">‹</a>
+      <form method="get"><input type="month" name="month" value="<%= month %>" max="<%= todayStr.slice(0, 7) %>" onchange="this.form.submit()"></form>
+      <% if (ym(nextM) <= todayStr.slice(0, 7)) { %><a href="?month=<%= ym(nextM) %>" aria-label="Next month">›</a><% } else { %><span class="off">›</span><% } %>
+    </div>
+    <div class="ma-legend">
+      <span><i class="s-present"></i>Present</span><span><i class="s-half_day"></i>Half day</span><span><i class="s-leave"></i>Leave</span><span><i class="s-absent"></i>Absent</span><span><i class="s-holiday"></i>Holiday</span><span><i class="s-week_off"></i>Weekend</span>
+    </div>
+  </div>
+  <div class="ma-grid">
+    <% ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(function (d) { %><div class="ma-wd"><%= d %></div><% }) %>
+    <% for (let i = 0; i < lead; i++) { %><div class="ma-day blank"></div><% } %>
+    <% for (let d = 1; d <= dim; d++) {
+         const x = m.days[d]; const ds = month + '-' + String(d).padStart(2, '0'); const fut = ds > todayStr; const rg = regBy[ds];
+         const pend = rg && ['pending', 'pending_manager'].includes(rg.status);
+         const st = x.st && x.st !== 'na' && !fut ? x.st : null; %>
+      <button type="button" class="ma-day<%= st ? ' s-' + st : '' %><%= ds === todayStr ? ' today' : '' %><%= fut ? ' fut' : '' %>" <%= fut ? 'disabled' : '' %>
+        data-day="<%= JSON.stringify({ d: ds, st: x.st, in: x.in, out: x.out, work: x.work || 0, late: x.late, reg: rg ? rg.status : null, can: !locked && !fut && !pend && ds >= u.addDays(todayStr, -regDays) }) %>">
+        <div class="ma-dh"><span class="n"><%= d %></span><% if (st) { %><span class="st"><i><%= ICO[st] || '' %></i><%= LBL[st] || st %></span><% } %></div>
+        <% if (x.in) { %><div class="tm"><%= x.in %> – <%= x.out || '…' %></div><% } %>
+        <% if (x.work) { %><div class="hr"><%= hmn(x.work) %></div><% } %>
+        <div class="tags"><% if (x.late) { %><span class="tg late">Late <%= x.late %>m</span><% } %><% if (rg) { %><span class="tg rg-<%= rg.status %>"><%= pend ? 'Reg. pending' : rg.status === 'approved' ? 'Regularized' : 'Reg. ' + rg.status %></span><% } %></div>
+      </button>
+    <% } %>
   </div>
 </div>
 
 <div class="card table-wrap" style="padding:0">
   <div class="card-h" style="padding:12px 16px 0"><h2>My regularization requests</h2></div>
-  <% if (!regs.length) { %><div class="empty">No regularization requests yet.</div><% } else { %>
+  <% if (!regs.length) { %><div class="empty">No regularization requests yet. Click a date in the calendar to request one.</div><% } else { %>
   <table class="t"><tr><th>Date</th><th>Requested</th><th>Reason</th><th>Status</th><th></th></tr>
     <% regs.forEach(function (r) { %><tr>
       <td class="nowrap"><%= u.fdate(r.att_date) %></td>
@@ -63,4 +107,50 @@
     </tr><% }) %>
   </table><% } %>
 </div>
+
+<dialog id="dayDlg" class="ma-dlg">
+  <div class="ma-dlg-h"><h2 id="dlgTitle" style="margin:0"></h2><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <div id="dlgBody"></div>
+  <form method="post" action="/me/regularize" id="dlgForm" class="hide">
+    <%- csrfField %>
+    <input type="hidden" name="att_date">
+    <h3 class="mt">Request regularization</h3>
+    <div class="grid g2">
+      <div class="f" style="grid-column:span 2"><label>Mark as</label><select name="req_status"><% Object.keys(REG_STATUS).forEach(function (k) { %><option value="<%= k %>"><%= REG_STATUS[k] %></option><% }) %></select></div>
+      <div class="f"><label>Check in</label><input type="time" name="req_in"></div>
+      <div class="f"><label>Check out</label><input type="time" name="req_out"></div>
+    </div>
+    <div class="f"><label>Reason</label><textarea name="reason" rows="2" required placeholder="e.g. Forgot to check out, left at 7:05 PM"></textarea></div>
+    <button class="btn">Send for approval</button>
+    <span class="small muted" style="margin-left:8px">Reporting manager → HR</span>
+  </form>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('dayDlg');
+  if (!dlg || !dlg.showModal) return;
+  var L = <%- JSON.stringify(LBL) %>, R = { pending_manager: 'With manager', pending: 'With HR', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' };
+  var shiftStart = <%- JSON.stringify(s2.shift_start || '') %>, regDays = <%= Number(regDays) || 30 %>, locked = <%= locked ? 'true' : 'false' %>;
+  function t12(t) { if (!t) return '--:--'; var p = t.split(':'), h = +p[0]; return (h % 12 || 12) + ':' + p[1] + ' ' + (h >= 12 ? 'PM' : 'AM'); }
+  function hmn(x) { x = +x || 0; return x ? Math.floor(x / 60) + 'h ' + String(x % 60).padStart(2, '0') + 'm' : '–'; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function open(x) {
+    document.getElementById('dlgTitle').textContent = new Date(x.d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    var cell = function (k, v) { return '<div><span>' + k + '</span><b>' + v + '</b></div>'; };
+    var h = '<div class="ma-kv">' + cell('Status', esc(L[x.st] || '—')) + cell('Late', x.late ? x.late + ' min' : '–') + cell('Check in', t12(x.in)) + cell('Check out', t12(x.out)) + cell('Worked', hmn(x.work)) +
+      (x.reg ? cell('Regularization', esc(R[x.reg] || x.reg)) : '') + '</div>';
+    if (!x.can) h += '<p class="muted small">' + (x.reg === 'pending' || x.reg === 'pending_manager' ? 'A correction for this date is waiting for approval.' : locked ? 'Payroll for this month is finalized – contact HR for changes.' : 'Corrections are allowed only for the last ' + regDays + ' days.') + '</p>';
+    document.getElementById('dlgBody').innerHTML = h;
+    var f = document.getElementById('dlgForm');
+    f.classList.toggle('hide', !x.can);
+    f.att_date.value = x.d; f.req_in.value = x.in || shiftStart; f.req_out.value = x.out || ''; f.reason.value = '';
+    dlg.showModal();
+  }
+  document.querySelectorAll('.ma-day[data-day]').forEach(function (b) {
+    b.addEventListener('click', function () { open(JSON.parse(b.getAttribute('data-day'))); });
+  });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  <% if (prefill) { %>var pre = document.querySelector('.ma-day[data-day*=<%- JSON.stringify('"' + prefill + '"') %>]'); if (pre && !pre.disabled) pre.click();<% } %>
+})();
+</script>
 <%- include('../partials/footer') %>

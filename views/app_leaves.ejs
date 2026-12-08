@@ -1,0 +1,23 @@
+<%- include('partials/app_head', { heroSm: true, heroAction: '<button type="button" class="plus" id="newLeave" aria-label="Apply for leave">+</button>' }) %>
+  <h1>Leaves</h1>
+</header>
+
+<main class="wrap">
+  <div class="sec-h"><h2>Balance</h2><span class="sub"><%= new Date().getFullYear() %></span></div>
+  <div class="tiles" id="bal"><div class="bal"><span class="sub">Loading…</span></div></div>
+
+  <div class="seg" id="seg">
+    <button type="button" class="on" data-f="all">All</button>
+    <button type="button" data-f="open">Pending</button>
+    <button type="button" data-f="approved">Approved</button>
+    <button type="button" data-f="closed">Declined</button>
+  </div>
+  <div id="list"><div class="empty">Loading…</div></div>
+  <div style="height:8px"></div>
+  <button type="button" class="btn" id="newLeave2">Apply for leave</button>
+</main>
+
+<%- include('partials/app_tabbar', { tab: 'lv' }) %>
+<script src="/app-leaves.js?v=<%= locals.leavesV || 1 %>"></script>
+</body>
+</html>

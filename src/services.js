@@ -787,6 +787,13 @@ async function generateRun(run, { refreshLop = true } = {}) {
   return count;
 }
 
+/** id of the employee's passport photo (documents), or null. */
+async function empPhotoId(empId) {
+  return db.val(
+    "SELECT id FROM files WHERE owner_type = 'employee' AND owner_id = ? AND doc_type IN ('Passport size photo','Photo') AND mime LIKE 'image/%' ORDER BY created_at DESC LIMIT 1", [empId]
+  );
+}
+
 /* ---------- Attendance regularization (missed punch / wrong time / WFH / on duty) ---------- */
 
 const REG_STATUS = { present: 'Present (missed / wrong punch)', on_duty: 'On duty (outside office)', wfh: 'Work from home', half_day: 'Half day' };
@@ -878,6 +885,6 @@ module.exports = {
   baseUrl, logActivity, nextEmpCode, previewEmpCode, createEmployee, salarySplit, salaryTableHtml, buildOfferBody, acceptOffer, offerTemplates, matchTemplate, designationList, normName, resolveTemplate, sendOffer, offerEmailVars, offerAttachment, saveSalaryFromCtc, managerList, offerPdf, signedOfferBody,
   sendOnboardingLink, activateEmployee, leaveDays, leaveBalances, markLeaveAttendance, autoLop, computeSlip, generateRun, weeklyOffs,
   attRules, evalPunch, monthSummary, ATT_CODE, managerOf, notifyLeaveApprover,
-  REG_STATUS, regBlock, createReg, notifyRegApprover, applyReg, regDecisionMail,
+  empPhotoId, REG_STATUS, regBlock, createReg, notifyRegApprover, applyReg, regDecisionMail,
   punch, punchRules, nearest,
 };

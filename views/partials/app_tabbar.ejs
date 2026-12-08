@@ -1,0 +1,17 @@
+<%
+  const TI = {
+    att: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
+    lv: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 16l2 2 4-4',
+    pay: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 12h.01M18 12h.01',
+    me: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  };
+  const T = [['/app', 'att', 'Attendance'], ['/app/leaves', 'lv', 'Leaves'], ['/me/payslips', 'pay', 'Payslips'], ['/profile', 'me', 'Profile']];
+%>
+<div id="toast" class="toast hidden" role="status"></div>
+<div class="sheet hidden" id="sheet" role="dialog" aria-modal="true">
+  <div class="sheet-bg" id="sheetBg"></div>
+  <div class="sheet-box"><div class="grip"></div><div id="sheetBody"></div></div>
+</div>
+<nav class="tabbar">
+  <% T.forEach(function (t) { %><a href="<%= t[0] %>" class="<%= tab === t[1] ? 'on' : '' %>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="<%= TI[t[1]] %>"/></svg><%= t[2] %></a><% }) %>
+</nav>
