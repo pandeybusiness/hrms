@@ -1,0 +1,87 @@
+<%- include('../partials/header') %>
+<%
+  const ICO = function (d) { return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'; };
+  const act = items.filter(function (i) { return i.status === 'active'; });
+  const loans = act.filter(function (i) { return KINDS[i.kind] && KINDS[i.kind].emi; });
+  const thisMonth = act.filter(function (i) { return !(KINDS[i.kind] && KINDS[i.kind].emi) && i.start_month === month; });
+  const ST = { active: ['Active', 'green'], closed: ['Completed', 'gray'], cancelled: ['Stopped', 'red'] };
+%>
+<div class="zkpis">
+  <div class="zk" style="--kc:#257de0"><span>Loans &amp; advances running<%- ICO('M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z') %></span><b><%= loans.length %></b><small><%= status === 'active' ? 'Active' : 'In this list' %></small></div>
+  <div class="zk" style="--kc:#ec4647"><span>Outstanding to recover<%- ICO('M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6') %></span><b><%= u.money(loanOut) %></b><small>All active loans &amp; advances</small></div>
+  <div class="zk" style="--kc:#00b894"><span>One-time items in <%= u.monthLabel(month).split(' ')[0] %><%- ICO('M3 5h18v16H3zM16 3v4M8 3v4M3 10h18') %></span><b><%= thisMonth.length %></b><small>Arrears, bonus, deductions…</small></div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <div class="pills" style="margin:0">
+      <% [['active', 'Active'], ['closed', 'Completed'], ['cancelled', 'Stopped'], ['all', 'All']].forEach(function (t) { %><a href="?status=<%= t[0] %><%= kind ? '&kind=' + kind : '' %>" class="<%= status === t[0] ? 'active' : '' %>"><%= t[1] %></a><% }) %>
+    </div>
+    <form method="get" class="inline"><input type="hidden" name="status" value="<%= status %>"><select name="kind" onchange="this.form.submit()" style="width:auto;height:34px;font-size:13px"><option value="">All types</option><% Object.keys(KINDS).forEach(function (k) { %><option value="<%= k %>" <%= kind === k ? 'selected' : '' %>><%= KINDS[k].label %></option><% }) %></select></form>
+    <span class="grow"></span>
+    <button type="button" class="btn" id="newItem">+ Add loan / adjustment</button>
+  </div>
+  <% if (!items.length) { %><div class="empty-s">Nothing here. Add a salary advance or loan (recovered as monthly EMI), or a one-time arrear, bonus, incentive, reimbursement or deduction for a month's payroll.</div><% } else { %>
+  <div class="table-wrap"><table class="t">
+    <tr><th>Employee</th><th>Type</th><th class="num">Amount</th><th>Schedule</th><th>Progress</th><th>Status</th><th></th></tr>
+    <% items.forEach(function (i) { const k = KINDS[i.kind] || { label: i.kind }; const pct = Number(i.amount) ? Math.min(100, Math.round(Number(i.done) / Number(i.amount) * 100)) : 0; const st = ST[i.status] || [i.status, 'gray']; %>
+    <tr>
+      <td><b><%= i.full_name %></b> <small class="muted"><%= i.emp_code %></small><% if (i.note) { %><br><small class="muted"><%= i.note %></small><% } %></td>
+      <td><span class="badge badge-<%= k.ded ? 'amber' : 'green' %>"><%= k.ded ? '−' : '+' %> <%= k.label %></span><% if (i.label) { %><br><small><%= i.label %></small><% } %></td>
+      <td class="num"><b><%= u.inr(i.amount) %></b></td>
+      <td><% if (k.emi) { %><%= u.inr(i.emi) %> / month<br><small class="muted">from <%= u.monthLabel(i.start_month) %> · <%= Math.ceil(Number(i.amount) / Number(i.emi || i.amount)) %> instalment(s)</small><% } else { %><%= u.monthLabel(i.start_month) %> payroll<% } %></td>
+      <td><% if (k.emi) { %><span class="ck-bar"><i style="width:<%= pct %>%"></i></span><small><%= u.inr(i.done) %> recovered</small><br><small class="muted">Balance <%= u.inr(Number(i.amount) - Number(i.done)) %><%= Number(i.draft) ? ' · ' + u.inr(i.draft) + ' in draft run' : '' %></small>
+        <% } else { %><small class="muted"><%= Number(i.done) ? 'Paid in payroll' : Number(i.draft) ? 'In draft payroll' : 'Waiting for payroll' %></small><% } %></td>
+      <td><span class="badge badge-<%= st[1] %>"><%= st[0] %></span></td>
+      <td class="nowrap">
+        <% if (i.status === 'active') { %><form method="post" action="/payroll/adjustments/<%= i.id %>/cancel" class="inline" data-confirm="Stop this <%= k.label.toLowerCase() %>? No further deductions / payments will be made."><%- csrfField %><button class="btn btn-sm btn-light">Stop</button></form><% } %>
+        <% if (!Number(i.done)) { %><form method="post" action="/payroll/adjustments/<%= i.id %>/delete" class="inline" data-confirm="Delete this entry?"><%- csrfField %><button class="btn btn-sm btn-light" aria-label="Delete">🗑</button></form><% } %>
+      </td>
+    </tr>
+    <% }) %>
+  </table></div><% } %>
+  <p class="hint">Loans &amp; advances are deducted every month (EMI) until fully recovered; the balance goes down when a payroll is <b>finalized</b>. One-time items are added to or deducted from the chosen month's payroll. Each one shows on the payslip as its own line (e.g. <b>Loan EMI – Laptop</b>, <b>Bonus</b>).</p>
+</div>
+
+<dialog id="itDlg" class="ma-dlg" style="width:min(560px,95vw)">
+  <div class="ma-dlg-h"><h2 style="margin:0">Add loan / adjustment</h2><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form method="post" action="/payroll/adjustments">
+    <%- csrfField %>
+    <div class="f"><label>Employee</label><select name="employee_id" required><option value="">Select employee…</option><% employees.forEach(function (e) { %><option value="<%= e.id %>" <%= preEmp === e.id ? 'selected' : '' %>><%= e.full_name %> (<%= e.emp_code %>)</option><% }) %></select></div>
+    <div class="f"><label>Type</label>
+      <div class="seg seg-wrap" id="kindSeg"><% Object.keys(KINDS).forEach(function (k, i) { %><label><input type="radio" name="kind" value="<%= k %>" <%= i === 0 ? 'checked' : '' %> data-emi="<%= KINDS[k].emi ? 1 : 0 %>"><span><%= KINDS[k].ded ? '−' : '+' %> <%= KINDS[k].label %></span></label><% }) %></div></div>
+    <div class="grid g2">
+      <div class="f"><label>Amount (₹)</label><input type="number" name="amount" id="itAmt" min="1" step="0.01" required></div>
+      <div class="f"><label id="mLbl">Start month</label><input type="month" name="start_month" value="<%= month %>" required></div>
+    </div>
+    <div class="grid g2" id="emiRow">
+      <div class="f"><label>Instalments (months)</label><input type="number" name="months" id="itN" min="1" max="120" value="6"></div>
+      <div class="f"><label>EMI per month (₹)</label><input type="number" name="emi" id="itEmi" min="0" step="0.01"><div class="hint" id="emiHint"></div></div>
+    </div>
+    <div class="f"><label>Label on payslip <small class="muted">(optional)</small></label><input type="text" name="label" maxlength="120" placeholder="e.g. Diwali bonus, Arrear Apr–Jun, Laptop loan"></div>
+    <div class="f"><label>Note <small class="muted">(internal)</small></label><input type="text" name="note" maxlength="255"></div>
+    <div class="form-actions" style="justify-content:flex-end"><button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button><button class="btn">Add</button></div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var d = document.getElementById('itDlg'), amt = document.getElementById('itAmt'), n = document.getElementById('itN'), emi = document.getElementById('itEmi'), hint = document.getElementById('emiHint');
+  function isEmi() { var r = d.querySelector('input[name=kind]:checked'); return r && r.dataset.emi === '1'; }
+  function sync() {
+    var on = isEmi();
+    document.getElementById('emiRow').style.display = on ? '' : 'none';
+    document.getElementById('mLbl').textContent = on ? 'First EMI in payroll of' : 'Payroll month';
+    var a = Number(amt.value) || 0, m = parseInt(n.value, 10) || 0;
+    if (on && a && m && !emi.dataset.touched) emi.value = (Math.ceil(a / m * 100) / 100).toFixed(2);
+    var e = Number(emi.value) || 0;
+    hint.textContent = on && a && e ? Math.ceil(a / e) + ' month(s) to recover' : '';
+  }
+  d.querySelectorAll('input[name=kind]').forEach(function (r) { r.addEventListener('change', sync); });
+  [amt, n].forEach(function (x) { x.addEventListener('input', sync); });
+  emi.addEventListener('input', function () { emi.dataset.touched = emi.value ? '1' : ''; sync(); });
+  document.getElementById('newItem').addEventListener('click', function () { d.showModal(); });
+  sync();
+  <% if (openNew) { %>d.showModal();<% } %>
+})();
+</script>
+<%- include('../partials/footer') %>

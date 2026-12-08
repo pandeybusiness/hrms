@@ -1,38 +1,160 @@
 <%- include('partials/header') %>
-<div class="grid g-side">
-  <div class="card table-wrap">
-    <table class="t">
-      <tr><th>Name</th><th>Email</th><th>Role</th><th>Employee</th><th>Last login</th><th>Status</th><th></th></tr>
-      <% users.forEach(function (x) { %><tr>
-        <td><b><%= x.name %></b></td><td><%= x.email %></td>
-        <td>
-          <form method="post" action="/users" class="inline-form"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>">
-            <div class="f"><select name="role" <%= x.id === user.id ? 'disabled' : '' %>><% ['admin','hr','employee'].forEach(function (r) { %><option <%= x.role === r ? 'selected' : '' %>><%= r %></option><% }) %></select></div>
-            <% if (x.id !== user.id) { %><button class="btn btn-sm btn-light" name="action" value="role">Set</button><% } %>
-          </form>
-        </td>
-        <td><%= x.emp_code || '-' %></td>
-        <td class="nowrap"><%= u.fdatetime(x.last_login) || 'Never' %></td>
-        <td><%- u.badge(x.active ? 'active' : 'inactive') %></td>
-        <td class="nowrap right">
-          <form method="post" action="/users" class="inline" data-confirm="Reset this user's password?"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light" name="action" value="reset">Reset pwd</button></form>
-          <% if (x.id !== user.id) { %>
-          <form method="post" action="/users" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light" name="action" value="toggle"><%= x.active ? 'Disable' : 'Enable' %></button></form>
-          <form method="post" action="/users" class="inline" data-confirm="Delete this user?"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light" name="action" value="delete">Delete</button></form>
-          <% } %>
-        </td>
-      </tr><% }) %>
-    </table>
+<%
+  const ROLES = { admin: 'Admin', hr: 'HR', employee: 'Employee' };
+  const cnt = { all: users.length, admin: 0, hr: 0, employee: 0 };
+  users.forEach(function (x) { if (cnt[x.role] !== undefined) cnt[x.role]++; });
+%>
+<div class="toolbar">
+  <div class="pills" style="margin:0" id="roleTabs">
+    <a href="#" data-r="all" class="active">All <span class="cnt"><%= cnt.all %></span></a>
+    <a href="#" data-r="admin">Admin <span class="cnt"><%= cnt.admin %></span></a>
+    <a href="#" data-r="hr">HR <span class="cnt"><%= cnt.hr %></span></a>
+    <a href="#" data-r="employee">Employees <span class="cnt"><%= cnt.employee %></span></a>
   </div>
-  <form method="post" action="/users" class="card">
-    <%- csrfField %>
-    <h2>Add HR / admin user</h2>
-    <div class="f"><label>Name</label><input type="text" name="name" required></div>
-    <div class="f"><label>Email</label><input type="email" name="email" required></div>
-    <div class="f"><label>Role</label><select name="role"><option value="hr">HR</option><option value="admin">Admin</option></select></div>
-    <div class="f"><label>Password</label><input type="password" name="password" minlength="8" autocomplete="new-password"><div class="hint">Leave blank to email a temporary password.</div></div>
-    <button class="btn" name="action" value="create">Create user</button>
-    <p class="hint mt">Employee logins are created from the employee's profile (Login tab) or automatically on onboarding activation.</p>
-  </form>
+  <span class="grow"></span>
+  <div class="f" style="margin:0"><input type="search" id="userQ" placeholder="Search name or email…" style="width:220px"></div>
+  <button type="button" class="btn" id="newUserBtn">+ Create user</button>
 </div>
+
+<div class="card table-wrap" style="padding:0">
+  <table class="t users-t" id="usersT">
+    <tr><th>User</th><th>Role</th><th>Linked employee</th><th>Last login</th><th>Status</th><th class="right">Actions</th></tr>
+    <% users.forEach(function (x) { const me = x.id === user.id; %>
+    <tr data-role="<%= x.role %>" data-q="<%= (x.name + ' ' + x.email + ' ' + (x.emp_code || '')).toLowerCase() %>">
+      <td>
+        <div class="u-cell"><span class="avatar u-av r-<%= x.role %>"><%= (x.name || '?')[0].toUpperCase() %></span>
+          <div><b><%= x.name %></b><% if (me) { %> <span class="badge badge-gray">You</span><% } %><div class="small muted"><%= x.email %></div></div></div>
+      </td>
+      <td>
+        <% if (me) { %><span class="role-pill r-<%= x.role %>"><%= ROLES[x.role] || x.role %></span>
+        <% } else { %>
+        <form method="post" action="/users" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><input type="hidden" name="action" value="role">
+          <select name="role" class="role-sel r-<%= x.role %>" onchange="if (confirm('Change role of <%= x.name.replace(/'/g, '') %> to ' + this.options[this.selectedIndex].text + '?')) this.form.submit(); else this.value='<%= x.role %>'">
+            <% Object.keys(ROLES).forEach(function (r) { %><option value="<%= r %>" <%= x.role === r ? 'selected' : '' %>><%= ROLES[r] %></option><% }) %>
+          </select>
+        </form>
+        <% } %>
+        <% if (x.role === 'hr') { const mods = x.modules ? String(x.modules).split(',') : null; %>
+        <div class="small" style="margin-top:4px"><% if (!mods) { %><span class="muted">All modules</span><% } else { %><%= mods.map(function (k) { return MODULES[k] ? MODULES[k].label : k; }).join(' · ') %><% } %>
+          <% if (!me) { %> · <a href="#" data-mods="<%= x.id %>" data-cur="<%= x.modules || '' %>" data-name="<%= x.name %>">Access</a><% } %></div>
+        <% } %>
+      </td>
+      <td><% if (x.employee_id) { %><a href="/employees/<%= x.employee_id %>"><%= x.emp_code || 'View' %></a><div class="small muted"><%= x.designation || '' %></div><% } else { %><span class="muted">—</span><% } %></td>
+      <td class="nowrap"><%= x.last_login ? u.fdatetime(x.last_login) : 'Never' %><% if (x.must_change_password) { %><div class="small muted">Temp password</div><% } %></td>
+      <td><%- u.badge(x.active ? 'active' : 'inactive') %></td>
+      <td class="nowrap right">
+        <form method="post" action="/users" class="inline" data-confirm="Reset this user's password? A new temporary password will be shown."><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light" name="action" value="reset">Reset password</button></form>
+        <% if (!me) { %>
+        <form method="post" action="/users" class="inline"><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light" name="action" value="toggle"><%= x.active ? 'Disable' : 'Enable' %></button></form>
+        <form method="post" action="/users" class="inline" data-confirm="Delete this user login? The employee record is not deleted."><%- csrfField %><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-sm btn-light txt-red" name="action" value="delete">Delete</button></form>
+        <% } %>
+      </td>
+    </tr><% }) %>
+  </table>
+  <div class="empty hide" id="noUsers">No users match.</div>
+</div>
+
+<dialog id="newUser" class="ma-dlg" style="width:min(520px,94vw)">
+  <div class="ma-dlg-h"><h2 style="margin:0">Create user</h2><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form method="post" action="/users" id="newUserForm" autocomplete="off">
+    <%- csrfField %>
+    <input type="hidden" name="action" value="create">
+    <div class="f"><label>Role</label>
+      <div class="role-pick">
+        <label><input type="radio" name="role" value="hr" checked><span><b>HR</b><small>Recruitment, employees, attendance, payroll</small></span></label>
+        <label><input type="radio" name="role" value="admin"><span><b>Admin</b><small>Everything incl. settings &amp; users</small></span></label>
+        <label><input type="radio" name="role" value="employee"><span><b>Employee</b><small>Self-service: attendance, leave, payslips</small></span></label>
+      </div>
+    </div>
+    <div class="f"><label>Link to employee <span class="muted small" id="empReqTxt">(optional)</span></label>
+      <select name="employee_id" id="empSel">
+        <option value="">— Not linked —</option>
+        <% freeEmps.forEach(function (e) { %><option value="<%= e.id %>" data-name="<%= e.full_name %>" data-email="<%= e.email || e.personal_email || '' %>"><%= e.full_name %> (<%= e.emp_code %>)<%= e.designation ? ' – ' + e.designation : '' %></option><% }) %>
+      </select>
+      <div class="hint">Only employees without a login are listed. Linking lets HR/Admin also use their own attendance &amp; leave.</div>
+    </div>
+    <div class="grid g2">
+      <div class="f"><label>Full name</label><input type="text" name="name" required></div>
+      <div class="f"><label>Email (login ID)</label><input type="email" name="email" required></div>
+    </div>
+    <div class="f"><label>Password</label>
+      <div class="pw-row"><input type="password" name="password" id="pw" minlength="8" autocomplete="new-password" placeholder="Leave blank to auto-generate">
+        <button type="button" class="btn btn-light btn-sm" id="pwShow">Show</button><button type="button" class="btn btn-light btn-sm" id="pwGen">Generate</button></div>
+    </div>
+    <label class="check mb"><input type="checkbox" name="send_email" value="1" id="sendEmail" checked> Email login details to the user</label>
+    <label class="check mb"><input type="checkbox" name="force_change" value="1" checked> Ask to change password at first login</label>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+      <button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn">Create user</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('newUser'), f = document.getElementById('newUserForm');
+  document.getElementById('newUserBtn').addEventListener('click', function () { dlg.showModal(); f.name.focus(); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  var sel = document.getElementById('empSel');
+  sel.addEventListener('change', function () {
+    var o = sel.options[sel.selectedIndex];
+    if (o.value) { if (!f.name.value) f.name.value = o.getAttribute('data-name'); if (!f.email.value) f.email.value = o.getAttribute('data-email'); }
+  });
+  function roleChange() {
+    var emp = f.querySelector('[name=role]:checked').value === 'employee';
+    sel.required = emp;
+    document.getElementById('empReqTxt').textContent = emp ? '(required)' : '(optional)';
+  }
+  [].forEach.call(f.querySelectorAll('[name=role]'), function (r) { r.addEventListener('change', roleChange); });
+  document.getElementById('pwShow').addEventListener('click', function () { var p = document.getElementById('pw'); p.type = p.type === 'password' ? 'text' : 'password'; this.textContent = p.type === 'password' ? 'Show' : 'Hide'; });
+  document.getElementById('pwGen').addEventListener('click', function () {
+    var c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', a = new Uint32Array(10), s = '';
+    crypto.getRandomValues(a); for (var i = 0; i < 10; i++) s += c[a[i] % c.length];
+    var p = document.getElementById('pw'); p.value = s + '@1'; p.type = 'text'; document.getElementById('pwShow').textContent = 'Hide';
+  });
+  // filter + search
+  var role = 'all', q = document.getElementById('userQ');
+  function apply() {
+    var t = q.value.trim().toLowerCase(), n = 0;
+    [].forEach.call(document.querySelectorAll('#usersT tr[data-role]'), function (tr) {
+      var ok = (role === 'all' || tr.getAttribute('data-role') === role) && (!t || tr.getAttribute('data-q').indexOf(t) >= 0);
+      tr.style.display = ok ? '' : 'none'; if (ok) n++;
+    });
+    document.getElementById('noUsers').classList.toggle('hide', n > 0);
+  }
+  q.addEventListener('input', apply);
+  document.getElementById('roleTabs').addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-r]'); if (!a) return; e.preventDefault();
+    role = a.getAttribute('data-r');
+    [].forEach.call(this.children, function (x) { x.classList.toggle('active', x === a); });
+    apply();
+  });
+  <% if (openNew) { %>dlg.showModal();<% } %>
+})();
+</script>
+<dialog id="modDlg" class="ma-dlg" style="width:min(480px,95vw)">
+  <div class="ma-dlg-h"><div><h2 style="margin:0">Module access</h2><small class="muted" id="modName"></small></div><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form method="post" action="/users">
+    <%- csrfField %><input type="hidden" name="action" value="modules"><input type="hidden" name="id" id="modId">
+    <div class="ck-list">
+      <% Object.keys(MODULES).forEach(function (k) { %><label><input type="checkbox" name="modules" value="<%= k %>"><span><b><%= MODULES[k].label %></b><br><small style="margin:0"><%= MODULES[k].desc %></small></span></label><% }) %>
+    </div>
+    <p class="hint">Dashboard, My Space and Email Log stay available. Settings and Users are admin-only.</p>
+    <div class="form-actions" style="justify-content:flex-end"><button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button><button class="btn">Save access</button></div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var d = document.getElementById('modDlg');
+  document.querySelectorAll('[data-mods]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var cur = a.dataset.cur ? a.dataset.cur.split(',') : null;
+      document.getElementById('modId').value = a.dataset.mods;
+      document.getElementById('modName').textContent = a.dataset.name;
+      d.querySelectorAll('input[name=modules]').forEach(function (c) { c.checked = !cur || cur.indexOf(c.value) >= 0; });
+      d.showModal();
+    });
+  });
+})();
+</script>
 <%- include('partials/footer') %>

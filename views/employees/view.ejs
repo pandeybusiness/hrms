@@ -36,6 +36,10 @@
         <select name="att_location_id"><option value="">Any active office location</option>
           <% locations.forEach(function (l) { %><option value="<%= l.id %>" <%= emp.att_location_id == l.id ? 'selected' : '' %>><%= l.name %> (<%= l.radius_m %> m)</option><% }) %>
         </select></div>
+      <div class="f"><label>Shift</label>
+        <select name="shift_id"><option value="">Default shift</option>
+          <% (locals.shifts || []).forEach(function (s) { %><option value="<%= s.id %>" <%= emp.shift_id == s.id ? 'selected' : '' %>><%= s.name %> (<%= String(s.start_time).slice(0, 5) %>–<%= String(s.end_time).slice(0, 5) %>)<%= s.is_default ? ' · default' : '' %></option><% }) %>
+        </select></div>
       <div class="f"><label>&nbsp;</label><label class="check"><input type="checkbox" name="att_anywhere" value="1" <%= Number(emp.att_anywhere) ? 'checked' : '' %>> Allow check-in from anywhere (field / remote)</label></div>
     </div>
   </fieldset>
@@ -224,6 +228,7 @@
     <div class="alert alert-warning">Exited on <b><%= u.fdate(emp.exit_date) %></b>. <%= emp.exit_reason || '' %></div>
     <form method="post" action="/employees/<%= emp.id %>/reactivate" data-confirm="Re-activate this employee?"><%- csrfField %><button class="btn btn-light">Re-activate employee</button></form>
   <% } else { %>
+    <% if (emp.status === 'active') { %><div class="alert alert-info">Resignation with a notice period? <a href="/separations?new=1&emp=<%= emp.id %>"><b>Start a separation</b></a> – tracks the last working day and the exit checklist (assets, F&amp;F, relieving letter). Use the form below only for an immediate exit.</div><% } %>
     <h2>Mark employee exit</h2>
     <form method="post" action="/employees/<%= emp.id %>/exit" data-confirm="Mark this employee as exited?">
       <%- csrfField %>

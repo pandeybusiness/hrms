@@ -1,0 +1,66 @@
+<%- include('../partials/header') %>
+<%
+  const SB = { open: 'amber', in_progress: 'blue', resolved: 'green', closed: 'gray' };
+  const base = staffView ? '/helpdesk' : '/me/helpdesk';
+  const link = function (id) { return staffView ? '/helpdesk/' + id : '/me/helpdesk?t=' + id; };
+%>
+<div class="hd">
+  <div class="hd-list card">
+    <% if (staffView) { %>
+    <form class="hd-f" method="get" action="/helpdesk">
+      <select name="status" onchange="this.form.submit()">
+        <% [['active', 'Open & in progress'], ['open', 'Open'], ['in_progress', 'In progress'], ['resolved', 'Resolved'], ['all', 'All tickets']].forEach(function (x) { %><option value="<%= x[0] %>" <%= status === x[0] ? 'selected' : '' %>><%= x[1] %></option><% }) %>
+      </select>
+      <input type="search" name="q" value="<%= q %>" placeholder="Search">
+    </form>
+    <% } else { %>
+    <a href="/me/helpdesk?new=1" class="btn" style="width:100%;justify-content:center;margin-bottom:10px">+ Raise a ticket</a>
+    <% } %>
+    <% if (!tickets.length) { %><div class="empty-s"><%= staffView ? 'No tickets here. 🎉' : 'Have a question about salary, leave, attendance or documents? Raise a ticket and HR will reply here.' %></div><% } %>
+    <% tickets.forEach(function (x) { const waiting = staffView ? !x.last_staff && ['open', 'in_progress'].indexOf(x.status) >= 0 : x.last_staff && ['open', 'in_progress'].indexOf(x.status) >= 0; %>
+    <a href="<%= link(x.id) %>" class="hd-i <%= t && t.id === x.id ? 'on' : '' %>">
+      <div class="hd-i1"><b><%= x.subject %></b><% if (waiting) { %><i class="hd-dot" title="<%= staffView ? 'Waiting for HR' : 'New reply from HR' %>"></i><% } %></div>
+      <div class="hd-i2"><% if (staffView) { %><%= x.full_name %> · <% } %>#<%= x.id %> · <%= x.category %><% if (x.priority === 'high') { %> · <span class="txt-red">High</span><% } %></div>
+      <div class="hd-i2"><span class="badge badge-<%= SB[x.status] %>"><%= STATUS[x.status] %></span> <span><%= u.fdatetime(x.updated_at) %></span></div>
+    </a>
+    <% }) %>
+  </div>
+
+  <div class="hd-main card">
+    <% if (t) { %>
+      <div class="hd-head">
+        <div><h2 style="margin:0"><%= t.subject %></h2>
+          <div class="muted small">#<%= t.id %> · <%= t.category %> · <% if (staffView) { %><a href="/employees/<%= t.employee_id %>"><%= t.full_name %></a> (<%= t.emp_code %><%= t.dept ? ', ' + t.dept : '' %>) · <% } %>opened <%= u.fdatetime(t.created_at) %></div></div>
+        <span class="badge badge-<%= SB[t.status] %>" style="font-size:13px"><%= STATUS[t.status] %></span>
+      </div>
+      <div class="hd-msgs">
+        <% t.msgs.forEach(function (m) { const mine = staffView ? m.is_staff : !m.is_staff; %>
+        <div class="hd-m <%= mine ? 'me' : '' %>"><div class="hd-b"><%= m.body %></div><small><%= m.is_staff ? (m.user_name || 'HR') + ' (HR)' : m.user_name %> · <%= u.fdatetime(m.created_at) %></small></div>
+        <% }) %>
+      </div>
+      <form method="post" action="<%= staffView ? '/helpdesk/' + t.id + '/reply' : '/me/helpdesk/' + t.id + '/reply' %>" class="hd-reply">
+        <%- csrfField %>
+        <textarea name="body" rows="3" maxlength="5000" placeholder="<%= ['resolved', 'closed'].indexOf(t.status) >= 0 && !staffView ? 'Still an issue? Reply to re-open the ticket' : 'Write a reply…' %>" <%= staffView ? '' : 'required' %>></textarea>
+        <div class="form-actions" style="justify-content:flex-end;align-items:center">
+          <% if (staffView) { %><label class="small muted">Status</label><select name="status" style="width:auto"><% Object.keys(STATUS).forEach(function (k) { %><option value="<%= k %>" <%= t.status === k || (t.status === 'open' && k === 'in_progress') ? 'selected' : '' %>><%= STATUS[k] %></option><% }) %></select><% } %>
+          <button class="btn"><%= staffView ? 'Send / update' : 'Send reply' %></button>
+        </div>
+      </form>
+    <% } else if (!staffView && (isNew || !tickets.length)) { %>
+      <h2 style="margin-top:0">Raise a ticket</h2>
+      <form method="post" action="/me/helpdesk">
+        <%- csrfField %>
+        <div class="grid g2">
+          <div class="f"><label>Category</label><select name="category"><% CATS.forEach(function (c) { %><option><%= c %></option><% }) %></select></div>
+          <div class="f"><label>Priority</label><select name="priority"><option value="normal">Normal</option><option value="high">High / urgent</option></select></div>
+        </div>
+        <div class="f"><label>Subject</label><input type="text" name="subject" maxlength="200" required placeholder="e.g. November payslip shows wrong LOP"></div>
+        <div class="f"><label>Details</label><textarea name="body" rows="6" maxlength="5000" required placeholder="Describe the issue. Mention dates, amounts or document names if relevant."></textarea></div>
+        <div class="form-actions"><button class="btn">Submit ticket</button></div>
+      </form>
+    <% } else { %>
+      <div class="empty-s" style="padding:60px 0">Select a ticket to read and reply.</div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/footer') %>

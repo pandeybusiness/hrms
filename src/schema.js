@@ -225,6 +225,24 @@ const TABLES = [
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX(employee_id), INDEX(status)
   ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS shifts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    shift_type VARCHAR(10) NOT NULL DEFAULT 'fixed',
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    grace_minutes INT NOT NULL DEFAULT 0,
+    full_day_hours DECIMAL(4,2) NOT NULL DEFAULT 8,
+    half_day_hours DECIMAL(4,2) NOT NULL DEFAULT 4,
+    weekly_off VARCHAR(20) NOT NULL DEFAULT '0',
+    early_in_minutes INT NOT NULL DEFAULT 120,
+    missed_out VARCHAR(10) NOT NULL DEFAULT 'half_day',
+    color VARCHAR(10) NOT NULL DEFAULT '#0b74de',
+    is_default TINYINT(1) NOT NULL DEFAULT 0,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL
+  ) ${T}`,
   `CREATE TABLE IF NOT EXISTS att_regularizations (
     id INT AUTO_INCREMENT PRIMARY KEY,
     employee_id INT NOT NULL,
@@ -324,6 +342,124 @@ const TABLES = [
     error TEXT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS separations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    sep_type VARCHAR(20) NOT NULL DEFAULT 'resignation',
+    reason VARCHAR(100) NULL,
+    remarks TEXT NULL,
+    resign_date DATE NULL,
+    notice_days INT NOT NULL DEFAULT 30,
+    last_day DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'in_notice',
+    checklist TEXT NULL,
+    rehire TINYINT(1) NOT NULL DEFAULT 1,
+    created_by VARCHAR(100) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    completed_at DATETIME NULL,
+    INDEX(employee_id), INDEX(status)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS policies (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(150) NOT NULL,
+    category VARCHAR(60) NOT NULL DEFAULT 'General',
+    summary TEXT NULL,
+    file_id INT NULL,
+    ack_required TINYINT(1) NOT NULL DEFAULT 1,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_by VARCHAR(100) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS assets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    asset_code VARCHAR(40) NULL,
+    name VARCHAR(150) NOT NULL,
+    category VARCHAR(40) NOT NULL DEFAULT 'Laptop',
+    serial_no VARCHAR(100) NULL,
+    purchase_date DATE NULL,
+    value DECIMAL(12,2) NULL,
+    status VARCHAR(12) NOT NULL DEFAULT 'available',
+    employee_id INT NULL,
+    assigned_on DATE NULL,
+    notes VARCHAR(500) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(employee_id), INDEX(status)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS asset_history (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    asset_id INT NOT NULL,
+    employee_id INT NULL,
+    action VARCHAR(20) NOT NULL,
+    on_date DATE NOT NULL,
+    note VARCHAR(255) NULL,
+    by_name VARCHAR(100) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(asset_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS tickets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    category VARCHAR(40) NOT NULL DEFAULT 'HR',
+    subject VARCHAR(200) NOT NULL,
+    status VARCHAR(15) NOT NULL DEFAULT 'open',
+    priority VARCHAR(10) NOT NULL DEFAULT 'normal',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    INDEX(employee_id), INDEX(status)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS ticket_msgs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ticket_id INT NOT NULL,
+    user_id INT NULL,
+    user_name VARCHAR(150) NULL,
+    is_staff TINYINT(1) NOT NULL DEFAULT 0,
+    body TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(ticket_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS audit_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NULL,
+    user_name VARCHAR(150) NULL,
+    role VARCHAR(20) NULL,
+    action VARCHAR(160) NOT NULL,
+    path VARCHAR(255) NOT NULL,
+    ip VARCHAR(45) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(created_at), INDEX(user_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS pay_items (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    label VARCHAR(120) NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    emi DECIMAL(12,2) NULL,
+    start_month CHAR(7) NOT NULL,
+    status VARCHAR(12) NOT NULL DEFAULT 'active',
+    note VARCHAR(255) NULL,
+    created_by VARCHAR(100) NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX(employee_id), INDEX(status)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS pay_item_lines (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    item_id INT NOT NULL,
+    run_id INT NOT NULL,
+    employee_id INT NOT NULL,
+    month CHAR(7) NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    UNIQUE KEY uq_item_run (item_id, run_id),
+    INDEX(run_id)
+  ) ${T}`,
+  `CREATE TABLE IF NOT EXISTS policy_acks (
+    policy_id INT NOT NULL,
+    employee_id INT NOT NULL,
+    acked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (policy_id, employee_id)
+  ) ${T}`,
 ];
 
 const DEFAULT_OFFER_TEMPLATE = `<p style="text-align:right">Date: {{date}}</p>
@@ -390,6 +526,7 @@ const DEFAULT_SETTINGS = {
   // attendance rules
   shift_start: '10:00',
   shift_end: '19:00',
+  probation_months: '6',
   grace_minutes: '15',
   full_day_hours: '8',
   half_day_hours: '4',
@@ -402,6 +539,11 @@ const DEFAULT_SETTINGS = {
   company_bank_account: '',
   company_bank_ifsc: '',
   regularize_days: '30',
+  // leave: count week offs / holidays sandwiched between leave days
+  sandwich_rule: '0',
+  // daily reminder to employees who did not clock out (and a summary to HR)
+  missed_out_alert: '0',
+  missed_out_alert_time: '10:00',
   gratuity_pct: '0',
 };
 
@@ -433,7 +575,19 @@ const COLUMNS = [
   ['leave_requests', 'manager_note', 'VARCHAR(255) NULL'],
   ['leave_requests', 'manager_at', 'DATETIME NULL'],
   ['payslips', 'lop_note', 'VARCHAR(255) NULL'],
+  ['users', 'modules', 'VARCHAR(100) NULL'],
+  ['payslips', 'auto_earn', 'DECIMAL(12,2) NOT NULL DEFAULT 0'],
+  ['payslips', 'auto_ded', 'DECIMAL(12,2) NOT NULL DEFAULT 0'],
+  ['payslips', 'auto_note', 'VARCHAR(255) NULL'],
+  ['payslips', 'on_hold', 'TINYINT(1) NOT NULL DEFAULT 0'],
+  ['payslips', 'hold_note', 'VARCHAR(255) NULL'],
   ['offers', 'incentive_annual', 'DECIMAL(12,2) NOT NULL DEFAULT 0'],
+  ['employees', 'shift_id', 'INT NULL'],
+  ['employees', 'confirmation_date', 'DATE NULL'],
+  ['attendance', 'in_ip', 'VARCHAR(45) NULL'],
+  ['attendance', 'in_device', 'VARCHAR(160) NULL'],
+  ['attendance', 'out_ip', 'VARCHAR(45) NULL'],
+  ['attendance', 'out_device', 'VARCHAR(160) NULL'],
 ];
 
 async function addMissingColumns() {
@@ -505,6 +659,34 @@ async function migrate() {
     ]) {
       await db.q('INSERT IGNORE INTO designations (name, department_id, template_id) VALUES (?,?,?)', [name, dept || null, (await tpl(like)) || null]);
     }
+  }
+  // Shifts: the old single company timing (Settings) becomes the default "General Shift".
+  if ((await db.val('SELECT COUNT(*) FROM shifts')) === 0) {
+    const st = {};
+    (await db.q("SELECT k, v FROM settings WHERE k IN ('shift_start','shift_end','grace_minutes','full_day_hours','half_day_hours','weekly_off')")).forEach((r) => { st[r.k] = r.v; });
+    await db.q('INSERT INTO shifts (name, shift_type, start_time, end_time, grace_minutes, full_day_hours, half_day_hours, weekly_off, is_default) VALUES (?,?,?,?,?,?,?,?,1)', [
+      'General Shift', 'fixed', st.shift_start || '10:00', st.shift_end || '19:00', Number(st.grace_minutes || 0), Number(st.full_day_hours || 8), Number(st.half_day_hours || 4), st.weekly_off || '0',
+    ]);
+  }
+  // One time: the company's shifts (admin can edit / deactivate them in Attendance -> Shifts)
+  if ((await db.val("SELECT v FROM settings WHERE k = 'shifts_seeded'")) !== '1') {
+    const SEED = [
+      // name, type, start, end, full-day hours, colour
+      ['Sales Team', 'flexible', '10:00', '19:00', 8, '#16a34a'],
+      ['Online Team (Noida)', 'fixed', '09:45', '18:30', 8, '#0b74de'],
+      ['Patna & Noida Office - Shift', 'fixed', '10:00', '18:00', 7.5, '#7c3aed'],
+      ['Bihar (Except Patna) - Shift', 'fixed', '09:30', '17:30', 7.5, '#d97706'],
+      ['Skills Function - Shift', 'fixed', '09:00', '17:00', 7.5, '#0891b2'],
+      ['Patna Office', 'fixed', '10:05', '18:05', 7.5, '#db2777'],
+      ['New Noida and Delhi Shift', 'fixed', '10:05', '18:05', 7.5, '#4f46e5'],
+      ['Marwadi Team', 'fixed', '11:00', '20:00', 8, '#65a30d'],
+    ];
+    for (const [name, type, a, b, full, color] of SEED) {
+      if (await db.val('SELECT id FROM shifts WHERE name = ?', [name])) continue;
+      await db.q('INSERT INTO shifts (name, shift_type, start_time, end_time, grace_minutes, full_day_hours, half_day_hours, weekly_off, missed_out, color) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [name, type, a, b, type === 'flexible' ? 0 : 15, full, 4, '0', 'half_day', color]);
+    }
+    await db.q("INSERT INTO settings (k, v) VALUES ('shifts_seeded', '1') ON DUPLICATE KEY UPDATE v = '1'");
   }
   await db.q(
     "INSERT INTO settings (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)",

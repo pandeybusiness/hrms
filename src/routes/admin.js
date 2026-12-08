@@ -23,7 +23,7 @@ const TABS = {
   email: ['smtp_provider', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'mail_from_email', 'mail_from_name'],
   offer: ['company_tagline', 'signatory_name', 'signatory_designation', 'default_work_location', 'employment_type_text', 'working_days_text', 'working_hours_text', 'offer_validity_days'],
   api: ['website_api_origin', 'careers_page_enabled'],
-  attendance: ['shift_start', 'shift_end', 'grace_minutes', 'full_day_hours', 'half_day_hours', 'late_per_halfday', 'unmarked_absent', 'leave_approval', 'regularize_days', 'geofence_enabled'],
+  attendance: ['late_per_halfday', 'unmarked_absent', 'leave_approval', 'regularize_days', 'geofence_enabled', 'sandwich_rule', 'probation_months', 'missed_out_alert', 'missed_out_alert_time'],
   payroll: ['salary_basic_pct', 'salary_hra_pct', 'salary_conveyance', 'salary_medical', 'gratuity_pct', 'ctc_include_pf', 'pf_rate', 'pf_wage_cap', 'esi_emp_rate', 'esi_er_rate', 'esi_limit', 'pt_amount', 'pt_threshold', 'company_bank_account', 'company_bank_ifsc'],
 };
 
@@ -46,8 +46,9 @@ router.post('/settings', adminOnly, ah(async (req, res) => {
       // Duplicates are skipped automatically when generating, so any start number is safe
       if (k === 'emp_next_seq') v = String(Math.max(1, parseInt(v, 10) || 1));
       if (k === 'emp_padding') v = String(Math.min(8, Math.max(1, parseInt(v, 10) || 4)));
-      if (['careers_page_enabled', 'unmarked_absent', 'geofence_enabled', 'ctc_include_pf'].includes(k)) v = b[k] ? '1' : '0';
-      if (['shift_start', 'shift_end'].includes(k) && !/^\d{2}:\d{2}$/.test(v)) continue;
+      if (['careers_page_enabled', 'unmarked_absent', 'geofence_enabled', 'ctc_include_pf', 'sandwich_rule', 'missed_out_alert'].includes(k)) v = b[k] ? '1' : '0';
+      if (['shift_start', 'shift_end', 'missed_out_alert_time'].includes(k) && !/^\d{2}:\d{2}$/.test(v)) continue;
+      if (k === 'probation_months') v = String(Math.min(24, Math.max(0, parseInt(v, 10) || 0)));
       if (['grace_minutes', 'full_day_hours', 'half_day_hours', 'late_per_halfday'].includes(k)) v = String(Math.max(0, Number(v) || 0));
       if (k === 'leave_approval') v = v === 'hr' ? 'hr' : 'manager_hr';
       if (k === 'website_api_origin') v = v.replace(/\/+$/, '');
@@ -217,8 +218,12 @@ router.post('/locations/settings', adminOnly, ah(async (req, res) => {
 /* ================= USERS ================= */
 
 router.get('/users', adminOnly, ah(async (req, res) => {
-  const users = await db.q('SELECT u.*, e.emp_code FROM users u LEFT JOIN employees e ON e.id = u.employee_id ORDER BY u.role, u.name');
-  res.render('users', { title: 'Users & Roles', users });
+  const users = await db.q("SELECT u.*, e.emp_code, e.full_name emp_name, e.designation FROM users u LEFT JOIN employees e ON e.id = u.employee_id ORDER BY FIELD(u.role,'admin','hr','employee'), u.name");
+  const freeEmps = await db.q(
+    `SELECT e.id, e.emp_code, e.full_name, e.email, e.personal_email, e.designation FROM employees e LEFT JOIN users u ON u.employee_id = e.id
+     WHERE u.id IS NULL AND e.status IN ('active','onboarding') ORDER BY e.full_name`
+  );
+  res.render('users', { title: 'Users & Roles', users, freeEmps, openNew: req.query.new === '1', MODULES: require('../modules').MODULES });
 }));
 
 router.post('/users', adminOnly, ah(async (req, res) => {
@@ -228,18 +233,35 @@ router.post('/users', adminOnly, ah(async (req, res) => {
   if (b.action === 'create') {
     const email = U.str(b.email, 190).toLowerCase();
     const name = U.str(b.name, 150);
-    if (!name || !U.isEmail(email)) { flash(req, 'error', 'Name and valid email are required.'); return res.redirect('/users'); }
-    if (await db.row('SELECT id FROM users WHERE email = ?', [email])) { flash(req, 'error', 'Email already exists.'); return res.redirect('/users'); }
-    const pass = String(b.password || '') || U.tempPassword();
-    if (pass.length < 8) { flash(req, 'error', 'Password must be at least 8 characters.'); return res.redirect('/users'); }
-    await db.insert('users', { name, email, role, password_hash: bcrypt.hashSync(pass, 10), active: 1, must_change_password: b.password ? 0 : 1 });
-    if (!b.password) {
-      mailer.queueTemplate('welcome', email, { candidate_name: name, emp_code: '-', login_email: email, temp_password: pass, login_url: `${svc.baseUrl(req)}/login` });
+    const empId = U.intOrNull(b.employee_id);
+    if (!name || !U.isEmail(email)) { flash(req, 'error', 'Name and valid email are required.'); return res.redirect('/users?new=1'); }
+    if (await db.row('SELECT id FROM users WHERE email = ?', [email])) { flash(req, 'error', 'A user with this email already exists.'); return res.redirect('/users?new=1'); }
+    if (role === 'employee' && !empId) { flash(req, 'error', 'Select the employee this login belongs to.'); return res.redirect('/users?new=1'); }
+    if (empId) {
+      if (!(await db.row('SELECT id FROM employees WHERE id = ?', [empId]))) { flash(req, 'error', 'Employee not found.'); return res.redirect('/users?new=1'); }
+      if (await db.row('SELECT id FROM users WHERE employee_id = ?', [empId])) { flash(req, 'error', 'This employee already has a login.'); return res.redirect('/users?new=1'); }
     }
-    flash(req, 'success', `User created.${b.password ? '' : ` Temporary password: ${pass} (emailed).`}`);
+    const given = String(b.password || '');
+    if (given && given.length < 8) { flash(req, 'error', 'Password must be at least 8 characters.'); return res.redirect('/users?new=1'); }
+    const pass = given || U.tempPassword();
+    await db.insert('users', {
+      name, email, role, employee_id: empId || null, password_hash: bcrypt.hashSync(pass, 10), active: 1, must_change_password: given && !b.force_change ? 0 : 1,
+    });
+    const sendMail = !given || !!b.send_email;
+    if (sendMail) {
+      const emp = empId ? await db.row('SELECT emp_code FROM employees WHERE id = ?', [empId]) : null;
+      mailer.queueTemplate('welcome', email, { candidate_name: name, emp_code: (emp && emp.emp_code) || '-', login_email: email, temp_password: pass, login_url: `${svc.baseUrl(req)}/login` });
+    }
+    flash(req, 'success', `User ${name} created as ${role.toUpperCase()}.${given ? '' : ` Temporary password: ${pass}.`}${sendMail ? ' Login details emailed.' : ''}`);
   } else if (id) {
     if (id === req.session.user.id && b.action !== 'reset') { flash(req, 'error', 'You cannot change your own role or status.'); return res.redirect('/users'); }
     if (b.action === 'role') await db.update('users', { role }, id);
+    if (b.action === 'modules') {
+      const M = require('../modules');
+      const pick = [].concat(b.modules || []).filter((k) => M.MODULES[k]);
+      if (!pick.length) { flash(req, 'error', 'Allow at least one module (or change the role to Employee).'); return res.redirect('/users'); }
+      await db.update('users', { modules: pick.length === M.KEYS.length ? null : M.KEYS.filter((k) => pick.includes(k)).join(',') }, id);
+    }
     if (b.action === 'toggle') await db.q('UPDATE users SET active = 1 - active WHERE id = ?', [id]);
     if (b.action === 'reset') {
       const pass = U.tempPassword();
@@ -267,11 +289,13 @@ router.post('/settings/api-key', adminOnly, ah(async (req, res) => {
 
 /* Audit log: who did what (candidate / hiring activity) + every email sent */
 router.get('/audit-log', adminOnly, ah(async (req, res) => {
-  const view = req.query.view === 'emails' ? 'emails' : 'activity';
+  const view = ['emails', 'system'].includes(req.query.view) ? req.query.view : 'activity';
   const q = U.str(req.query.q, 100);
   const like = `%${q}%`;
   let rows;
-  if (view === 'emails') {
+  if (view === 'system') {
+    rows = await db.q(`SELECT * FROM audit_log ${q ? 'WHERE user_name LIKE ? OR action LIKE ? OR path LIKE ? OR ip LIKE ?' : ''} ORDER BY id DESC LIMIT 500`, q ? [like, like, like, like] : []);
+  } else if (view === 'emails') {
     rows = await db.q(`SELECT id, to_email, subject, template, status, error, created_at, body IS NOT NULL has_body FROM email_log
       ${q ? 'WHERE to_email LIKE ? OR subject LIKE ?' : ''} ORDER BY id DESC LIMIT 300`, q ? [like, like] : []);
   } else {

@@ -85,4 +85,4 @@ function send(res, filename, sheets) {
   res.send(build(sheets));
 }
 
-module.exports = { build, send };
+module.exports = { build, send, zip };

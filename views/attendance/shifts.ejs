@@ -1,0 +1,155 @@
+<%- include('../partials/header') %>
+<%
+  const t12 = function (t) { if (!t) return '--'; const p = String(t).split(':'); const h = Number(p[0]); return String(h % 12 || 12).padStart(2, '0') + ':' + p[1] + ' ' + (h >= 12 ? 'PM' : 'AM'); };
+  const hm = function (m) { m = Number(m) || 0; return Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
+  const offTxt = function (s) { const o = String(s.weekly_off || '').split(',').filter(function (x) { return x !== ''; }); return o.length ? o.map(function (x) { return DAYS[x]; }).join(', ') : 'None'; };
+  const editing = edit ? shifts.find(function (s) { return s.id === edit; }) : null;
+  const assigning = assign ? shifts.find(function (s) { return s.id === assign; }) : null;
+%>
+<div class="toolbar">
+  <div class="pills" style="margin:0">
+    <a href="/shifts?status=active" class="<%= status === 'active' ? 'active' : '' %>">Active</a>
+    <a href="/shifts?status=inactive" class="<%= status === 'inactive' ? 'active' : '' %>">Inactive</a>
+    <a href="/shifts?status=all" class="<%= status === 'all' ? 'active' : '' %>">All</a>
+  </div>
+  <span class="grow"></span>
+  <div class="f" style="margin:0"><input type="search" id="shQ" placeholder="Search shift…" style="width:200px"></div>
+  <button type="button" class="btn" id="newShift">+ Create shift</button>
+</div>
+
+<div class="sh-info">
+  <div><b>Fixed shift</b> – late marks count from the start time (after grace), and the hours decide full / half day.</div>
+  <div><b>Flexible shift</b> – no late marks; the employee only has to complete the minimum hours.</div>
+  <div><b>Forgot to clock out?</b> Each shift decides how that day counts (present / half day / absent) until the employee regularizes it.</div>
+</div>
+
+<div class="card table-wrap" style="padding:0">
+  <table class="t" id="shT">
+    <tr><th>Shift name</th><th>Type</th><th>Start time</th><th>End time</th><th>Total hours</th><th>Full / half day</th><th>Weekly off</th><th class="num">Employees</th><th>Status</th><th class="right">Action</th></tr>
+    <% shifts.forEach(function (s) { %>
+    <tr data-q="<%= s.name.toLowerCase() %>">
+      <td><span class="sh-dot" style="background:<%= s.color %>"></span><b><%= s.name %></b><% if (s.is_default) { %> <span class="badge badge-blue">Default</span><% } %>
+        <div class="small muted">Grace <%= s.grace_minutes %> min · check-in opens <%= s.early_in_minutes %> min early</div></td>
+      <td><%= s.shift_type === 'flexible' ? 'Flexible daily shift' : 'Fixed daily shift' %></td>
+      <td class="nowrap"><%= t12(s.start_time) %></td>
+      <td class="nowrap"><%= t12(s.end_time) %><% if (String(s.end_time) <= String(s.start_time)) { %> <span class="small muted">(next day)</span><% } %></td>
+      <td><%= hm(minutes(s)) %></td>
+      <td class="nowrap"><%= Number(s.full_day_hours) %>h / <%= Number(s.half_day_hours) %>h</td>
+      <td><%= offTxt(s) %></td>
+      <td class="num"><a href="/shifts?assign=<%= s.id %>"><%= s.emps %></a></td>
+      <td><%- u.badge(s.active ? 'active' : 'inactive') %></td>
+      <td class="right nowrap">
+        <a class="btn btn-sm btn-light" href="/shifts?edit=<%= s.id %>">Edit</a>
+        <a class="btn btn-sm btn-light" href="/shifts?assign=<%= s.id %>">Employees</a>
+        <details class="dd"><summary class="btn btn-sm btn-light" aria-label="More">⋮</summary><div class="dd-menu">
+          <% if (!s.is_default && s.active) { %><form method="post" action="/shifts/<%= s.id %>/default"><%- csrfField %><button>Make default</button></form><% } %>
+          <form method="post" action="/shifts/<%= s.id %>/copy"><%- csrfField %><button>Duplicate</button></form>
+          <% if (!s.is_default) { %><form method="post" action="/shifts/<%= s.id %>/delete" data-confirm="Delete this shift? Its employees move to the default shift."><%- csrfField %><button class="txt-red">Delete</button></form><% } %>
+        </div></details>
+      </td>
+    </tr><% }) %>
+  </table>
+  <% if (!shifts.length) { %><div class="empty">No shifts here.</div><% } %>
+</div>
+
+<dialog id="shDlg" class="ma-dlg" style="width:min(620px,95vw)">
+  <div class="ma-dlg-h"><h2 style="margin:0"><%= editing ? 'Edit shift' : 'Create shift' %></h2><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <% const v = editing || { name: '', shift_type: 'fixed', start_time: '10:00', end_time: '19:00', grace_minutes: 15, early_in_minutes: 120, full_day_hours: 8, half_day_hours: 4, weekly_off: '0', missed_out: 'half_day', color: '#0b74de', active: 1 }; %>
+  <form method="post" action="/shifts" id="shF">
+    <%- csrfField %>
+    <% if (editing) { %><input type="hidden" name="id" value="<%= editing.id %>"><% } %>
+    <div class="grid g2">
+      <div class="f"><label>Shift name</label><input type="text" name="name" required maxlength="100" value="<%= v.name %>" placeholder="e.g. Sales Team, Patna Office"></div>
+      <div class="f"><label>Shift type</label>
+        <div class="seg"><label><input type="radio" name="shift_type" value="fixed" <%= v.shift_type !== 'flexible' ? 'checked' : '' %>><span>Fixed</span></label><label><input type="radio" name="shift_type" value="flexible" <%= v.shift_type === 'flexible' ? 'checked' : '' %>><span>Flexible</span></label></div></div>
+    </div>
+    <div class="grid g3">
+      <div class="f"><label>Start time</label><input type="time" name="start_time" required value="<%= String(v.start_time).slice(0, 5) %>"></div>
+      <div class="f"><label>End time</label><input type="time" name="end_time" required value="<%= String(v.end_time).slice(0, 5) %>"></div>
+      <div class="f"><label>Total</label><div class="sh-total" id="shTotal">–</div></div>
+    </div>
+    <div class="grid g3">
+      <div class="f fixed-only"><label>Grace time (min)</label><input type="number" name="grace_minutes" min="0" max="240" value="<%= v.grace_minutes %>"></div>
+      <div class="f"><label>Full day = at least (h)</label><input type="number" name="full_day_hours" min="0" max="24" step="0.25" value="<%= Number(v.full_day_hours) %>"></div>
+      <div class="f"><label>Half day = at least (h)</label><input type="number" name="half_day_hours" min="0" max="24" step="0.25" value="<%= Number(v.half_day_hours) %>"></div>
+    </div>
+    <div class="hint" style="margin:-6px 0 10px">Less than the half-day hours = absent. Leave full day at 0 to not judge by hours.</div>
+    <div class="f"><label>Weekly off</label>
+      <div class="day-pick"><% const offs = String(v.weekly_off || '').split(','); DAYS.forEach(function (d, i) { %><label><input type="checkbox" name="weekly_off" value="<%= i %>" <%= offs.includes(String(i)) ? 'checked' : '' %>><span><%= d %></span></label><% }) %></div></div>
+    <div class="grid g2">
+      <div class="f fixed-only"><label>Check-in opens (min before start)</label><input type="number" name="early_in_minutes" min="0" max="720" value="<%= v.early_in_minutes %>"><div class="hint">0 = any time</div></div>
+      <div class="f"><label>If the employee forgets to clock out</label>
+        <select name="missed_out"><% Object.keys(MISSED).forEach(function (k) { %><option value="<%= k %>" <%= v.missed_out === k ? 'selected' : '' %>><%= MISSED[k] %></option><% }) %></select></div>
+    </div>
+    <div class="grid g2">
+      <div class="f"><label>Colour</label><input type="color" name="color" value="<%= v.color %>" style="height:38px;padding:2px;width:80px"></div>
+      <div class="f"><label>Status</label><select name="active"><option value="1" <%= v.active ? 'selected' : '' %>>Active</option><option value="0" <%= !v.active ? 'selected' : '' %>>Inactive</option></select></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+      <button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn"><%= editing ? 'Save shift' : 'Create & add employees' %></button>
+    </div>
+  </form>
+</dialog>
+
+<% if (assigning) { const inShift = function (e) { return assigning.is_default ? (!e.shift_id || !shifts.some(function (s) { return s.id === e.shift_id && s.active; }) || e.shift_id === assigning.id) : e.shift_id === assigning.id; };
+     const nameOf = {}; shifts.forEach(function (s) { nameOf[s.id] = s.name; }); %>
+<dialog id="asDlg" class="ma-dlg" style="width:min(640px,95vw)">
+  <div class="ma-dlg-h"><h2 style="margin:0">Employees in “<%= assigning.name %>”</h2><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form method="post" action="/shifts/<%= assigning.id %>/assign">
+    <%- csrfField %>
+    <div class="as-bar">
+      <input type="search" id="asQ" placeholder="Search name / ID…">
+      <select id="asDept"><option value="">All departments</option><% departments.forEach(function (d) { %><option><%= d.name %></option><% }) %></select>
+      <button type="button" class="chip-btn" id="asAll">Select shown</button><button type="button" class="chip-btn" id="asNone">Clear shown</button>
+    </div>
+    <div class="as-list" id="asList">
+      <% employees.forEach(function (e) { const on = inShift(e); %>
+      <label class="as-row" data-q="<%= (e.full_name + ' ' + e.emp_code).toLowerCase() %>" data-d="<%= e.dept || '' %>">
+        <input type="checkbox" name="emp" value="<%= e.id %>" <%= on ? 'checked' : '' %>>
+        <span class="avatar u-av"><%= (e.full_name || '?')[0] %></span>
+        <span class="grow"><b><%= e.full_name %></b> <span class="small muted"><%= e.emp_code %></span><div class="small muted"><%= [e.designation, e.dept].filter(Boolean).join(' · ') %></div></span>
+        <% if (!on && e.shift_id && nameOf[e.shift_id]) { %><span class="badge badge-gray"><%= nameOf[e.shift_id] %></span><% } %>
+      </label><% }) %>
+    </div>
+    <div class="as-foot"><span class="muted small"><b id="asCount">0</b> selected<% if (assigning.is_default) { %> · employees without a shift use the default<% } %></span>
+      <span class="grow"></span><button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button><button class="btn">Save</button></div>
+  </form>
+</dialog>
+<% } %>
+
+<script>
+(function () {
+  var dlg = document.getElementById('shDlg'), f = document.getElementById('shF');
+  document.getElementById('newShift').addEventListener('click', function () { location.href = '/shifts?new=1'; });
+  function total() {
+    var a = f.start_time.value.split(':'), b = f.end_time.value.split(':');
+    if (a.length < 2 || b.length < 2) return;
+    var m = (+b[0] * 60 + +b[1]) - (+a[0] * 60 + +a[1]); var nx = m <= 0; if (nx) m += 1440;
+    document.getElementById('shTotal').textContent = Math.floor(m / 60) + 'h ' + (m % 60 ? m % 60 + 'm' : '') + (nx ? ' (ends next day)' : '');
+  }
+  function type() { var flex = f.querySelector('[name=shift_type]:checked').value === 'flexible'; [].forEach.call(f.querySelectorAll('.fixed-only'), function (x) { x.style.opacity = flex ? .45 : 1; }); }
+  f.start_time.addEventListener('input', total); f.end_time.addEventListener('input', total);
+  [].forEach.call(f.querySelectorAll('[name=shift_type]'), function (r) { r.addEventListener('change', type); });
+  total(); type();
+  <% if (editing || isNew) { %>dlg.showModal();<% } %>
+  dlg.addEventListener('close', function () { if (location.search) history.replaceState(null, '', '/shifts'); });
+  var q = document.getElementById('shQ');
+  q.addEventListener('input', function () { var t = q.value.trim().toLowerCase(); [].forEach.call(document.querySelectorAll('#shT tr[data-q]'), function (tr) { tr.style.display = !t || tr.getAttribute('data-q').indexOf(t) >= 0 ? '' : 'none'; }); });
+  var as = document.getElementById('asDlg');
+  if (as) {
+    var rows = [].slice.call(as.querySelectorAll('.as-row'));
+    var cnt = function () { document.getElementById('asCount').textContent = as.querySelectorAll('.as-row input:checked').length; };
+    var filt = function () {
+      var t = document.getElementById('asQ').value.trim().toLowerCase(), d = document.getElementById('asDept').value;
+      rows.forEach(function (r) { r.style.display = (!t || r.getAttribute('data-q').indexOf(t) >= 0) && (!d || r.getAttribute('data-d') === d) ? '' : 'none'; });
+    };
+    var shown = function (on) { rows.forEach(function (r) { if (r.style.display !== 'none') r.querySelector('input').checked = on; }); cnt(); };
+    document.getElementById('asQ').addEventListener('input', filt); document.getElementById('asDept').addEventListener('change', filt);
+    document.getElementById('asAll').addEventListener('click', function () { shown(true); }); document.getElementById('asNone').addEventListener('click', function () { shown(false); });
+    as.addEventListener('change', cnt); cnt(); as.showModal();
+    as.addEventListener('close', function () { history.replaceState(null, '', '/shifts'); });
+  }
+})();
+</script>
+<%- include('../partials/footer') %>

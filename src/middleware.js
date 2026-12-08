@@ -27,6 +27,7 @@ function csrfCheck(req, res, next) {
   const ok = sent && req.session.csrf && sent.length === req.session.csrf.length &&
     crypto.timingSafeEqual(Buffer.from(sent), Buffer.from(req.session.csrf));
   if (!ok) {
+    req.csrfFailed = true;
     flash(req, 'error', 'Your session expired. Please try again.');
     return res.redirect(req.get('referer') || '/');
   }
@@ -54,12 +55,16 @@ const locals = ah(async (req, res, next) => {
   res.locals.flash = req.session.flash || [];
   req.session.flash = [];
   res.locals.title = '';
+  if (res.locals.isStaff && req.session.user.role === 'hr') {
+    res.locals.allowedModules = require('./modules').parse(await db.val('SELECT modules FROM users WHERE id = ?', [req.session.user.id]));
+  }
   if (res.locals.isStaff) {
     res.locals.navCounts = {
       leaves: await db.val("SELECT COUNT(*) FROM leave_requests WHERE status = 'pending'"),
       regs: await db.val("SELECT COUNT(*) FROM att_regularizations WHERE status = 'pending'"),
       onboarding: await db.val("SELECT COUNT(*) FROM employees WHERE status = 'onboarding' AND onboarding_status = 'submitted'"),
       applied: await db.val("SELECT COUNT(*) FROM candidates WHERE status = 'applied'"),
+      tickets: await db.val("SELECT COUNT(*) FROM tickets WHERE status = 'open'"),
     };
   }
   // reporting managers: team size + leave requests waiting for them
@@ -68,12 +73,25 @@ const locals = ah(async (req, res, next) => {
     const t = await db.row(
       `SELECT (SELECT COUNT(*) FROM employees e JOIN employees me ON me.id = ? WHERE e.reporting_to = me.full_name AND e.id <> me.id AND e.status = 'active') team,
               (SELECT COUNT(*) FROM leave_requests WHERE manager_emp_id = ? AND status = 'pending_manager')
-            + (SELECT COUNT(*) FROM att_regularizations WHERE manager_emp_id = ? AND status = 'pending_manager') waiting`, [eid, eid, eid]
+            + (SELECT COUNT(*) FROM att_regularizations WHERE manager_emp_id = ? AND status = 'pending_manager') waiting,
+              (SELECT COUNT(*) FROM policies p WHERE p.active = 1 AND p.ack_required = 1 AND NOT EXISTS (SELECT 1 FROM policy_acks a WHERE a.policy_id = p.id AND a.employee_id = ?)) pol`, [eid, eid, eid, eid]
     );
     res.locals.myTeam = { size: Number(t.team), waiting: Number(t.waiting) };
+    res.locals.polPending = Number(t.pol) || 0;
   }
   next();
 });
+
+/** HR users limited to some modules (Users & Roles) get a 403 on the others. Admin is never limited. */
+function moduleAccess(req, res, next) {
+  const allowed = res.locals.allowedModules;
+  if (!allowed) return next();
+  const mod = require('./modules').moduleOf(req.path);
+  if (mod && !allowed.includes(mod)) {
+    return res.status(403).render('error', { title: 'No access', message: 'Your login does not have access to this module. Ask an admin to allow it in Admin → Users & Roles.' });
+  }
+  next();
+}
 
 function requireLogin(req, res, next) {
   if (!req.session.user) {
@@ -141,4 +159,4 @@ async function saveFile(file, ownerType, ownerId, docType, by = 'hr') {
   });
 }
 
-module.exports = { ah, flash, csrfCheck, csrfGlobal, locals, requireLogin, requireRole, staffOnly, adminOnly, requireEmployee, upload, fileOf, saveFile, STAFF };
+module.exports = { ah, flash, csrfCheck, csrfGlobal, locals, requireLogin, requireRole, staffOnly, adminOnly, moduleAccess, requireEmployee, upload, fileOf, saveFile, STAFF };

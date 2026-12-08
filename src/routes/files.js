@@ -8,7 +8,9 @@ router.get('/files/:id', ah(async (req, res) => {
   const f = await db.row('SELECT * FROM files WHERE id = ?', [req.params.id]);
   if (!f) return res.status(404).render('error', { title: 'Not found', message: 'File not found.' });
   const u = req.session.user;
-  const allowed = STAFF.includes(u.role) || (f.owner_type === 'employee' && f.owner_id === u.employee_id);
+  // policies: any logged-in user, but only while the policy is published
+  const pol = f.owner_type === 'policy' && (await db.val('SELECT COUNT(*) FROM policies WHERE id = ? AND file_id = ? AND active = 1', [f.owner_id, f.id]));
+  const allowed = STAFF.includes(u.role) || (f.owner_type === 'employee' && f.owner_id === u.employee_id) || !!pol;
   if (!allowed) return res.status(403).render('error', { title: 'Access denied', message: 'You cannot open this file.' });
   const inline = /^(image\/|application\/pdf)/.test(f.mime) && req.query.download === undefined;
   res.set('Content-Type', f.mime);

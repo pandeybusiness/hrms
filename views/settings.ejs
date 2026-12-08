@@ -96,23 +96,24 @@
 <% if (tab === 'attendance') { %>
 <form method="post" action="/settings" class="card" style="max-width:900px">
   <%- csrfField %><input type="hidden" name="tab" value="attendance">
-  <h2>Shift timing</h2>
+  <h2>Shifts &amp; timings</h2>
+  <p class="hint">Shift start / end, grace time, full &amp; half day hours, weekly offs and the forgot-to-clock-out rule are set per shift in <a href="/shifts"><b>Attendance → Shifts</b></a>. Employees without a shift use the default shift.</p>
   <div class="grid g4">
-    <div class="f"><label>Shift starts</label><input type="time" name="shift_start" value="<%= s.shift_start %>"></div>
-    <div class="f"><label>Shift ends</label><input type="time" name="shift_end" value="<%= s.shift_end %>"></div>
-    <div class="f"><label>Grace time (minutes)</label><input type="number" min="0" name="grace_minutes" value="<%= s.grace_minutes %>"></div>
     <div class="f"><label>Late marks = ½ day LOP</label><input type="number" min="0" name="late_per_halfday" value="<%= s.late_per_halfday %>"></div>
   </div>
-  <p class="hint">Check-in after shift start + grace time is a <b>late mark</b>. Every <b><%= s.late_per_halfday || 0 %></b> late marks in a month = ½ day LOP (0 = no late penalty). Weekly off days are set in Settings → Company.</p>
-  <h2 class="mt">Working hours</h2>
-  <div class="grid g4">
-    <div class="f"><label>Full day = at least (hours)</label><input type="number" step="0.25" min="0" name="full_day_hours" value="<%= s.full_day_hours %>"></div>
-    <div class="f"><label>Half day = at least (hours)</label><input type="number" step="0.25" min="0" name="half_day_hours" value="<%= s.half_day_hours %>"></div>
-  </div>
-  <p class="hint">On check-out the day becomes <b>Half day</b> if worked hours are below the full-day hours, and <b>Absent</b> if below the half-day hours. Set full day to 0 to switch this off.</p>
+  <p class="hint">Every <b><%= s.late_per_halfday || 0 %></b> late marks in a month = ½ day LOP (0 = no late penalty).</p>
   <h2 class="mt">Payroll &amp; approvals</h2>
   <label class="check mb"><input type="checkbox" name="unmarked_absent" value="1" <%= s.unmarked_absent === '1' ? 'checked' : '' %>> Count past working days with <b>no attendance</b> as absent (LOP) in payroll</label>
   <label class="check mb"><input type="checkbox" name="geofence_enabled" value="1" <%= s.geofence_enabled === '1' ? 'checked' : '' %>> Allow mobile check-in only inside an office location (Attendance → Office Locations)</label>
+  <label class="check mb"><input type="checkbox" name="sandwich_rule" value="1" <%= s.sandwich_rule === '1' ? 'checked' : '' %>> <span><b>Sandwich rule</b> – week offs / holidays between two leave days are counted as leave (e.g. leave on Friday + Monday = 4 days)</span></label>
+  <div class="grid g2" style="max-width:620px">
+    <div class="f"><label>Probation period (months)</label><input type="number" min="0" max="24" name="probation_months" value="<%= s.probation_months || 6 %>"><div class="hint">Used for the probation-confirmation list on the Employee Dashboard (0 = no probation).</div></div>
+  </div>
+  <h2 class="mt">Forgot to clock out</h2>
+  <label class="check mb"><input type="checkbox" name="missed_out_alert" value="1" <%= s.missed_out_alert === '1' ? 'checked' : '' %>> <span>Every morning, email employees who <b>clocked in yesterday but did not clock out</b> (with a link to regularize), and send HR a summary</span></label>
+  <div class="grid g4"><div class="f"><label>Send at</label><input type="time" name="missed_out_alert_time" value="<%= s.missed_out_alert_time || '10:00' %>"></div></div>
+  <p class="hint">How such a day counts (present / half day / absent) is set per shift. Email must be set up in Settings → Email.</p>
+  <h2 class="mt">Approvals</h2>
   <div class="f" style="max-width:420px"><label>Leave approval</label>
     <select name="leave_approval">
       <option value="manager_hr" <%= s.leave_approval !== 'hr' ? 'selected' : '' %>>Reporting manager → then HR</option>

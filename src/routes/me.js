@@ -28,10 +28,27 @@ async function appHead(empId) {
   return { emp: emp || {}, photoId: await svc.empPhotoId(empId) };
 }
 
+/** The employee's shift in a simple shape for the app / views. */
+async function shiftInfo(empId) {
+  const sh = await svc.shiftFor(empId);
+  const t = (x) => String(x || '').slice(0, 5);
+  return {
+    id: sh.id, name: sh.name, type: sh.shift_type, start: t(sh.start_time), end: t(sh.end_time), grace: Number(sh.grace_minutes || 0),
+    full_h: Number(sh.full_day_hours || 0), half_h: Number(sh.half_day_hours || 0), minutes: svc.shiftMinutes(sh), offs: svc.parseOffs(sh.weekly_off),
+    early: Number(sh.early_in_minutes ?? 120), missedOut: sh.missed_out || 'present', color: sh.color || '#0b74de',
+  };
+}
+
 async function todayPayload(empId) {
   const emp = await db.row('SELECT e.*, d.name dept FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = ?', [empId]);
   const rules = await svc.punchRules(emp);
-  const today = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [empId, U.ymd()]);
+  let today = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [empId, U.ymd()]);
+  const shift = await shiftInfo(empId);
+  // night shift still running from yesterday
+  if (!(today && today.check_in) && shift.end <= shift.start) {
+    const y = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ? AND check_in IS NOT NULL AND check_out IS NULL', [empId, U.addDays(U.ymd(), -1)]);
+    if (y) today = y;
+  }
   const recent = await db.q('SELECT att_date, status, check_in, check_out, in_location, out_location FROM attendance WHERE employee_id = ? ORDER BY att_date DESC LIMIT 7', [empId]);
   return {
     ok: true,
@@ -42,7 +59,13 @@ async function todayPayload(empId) {
     tolerance: rules.tolerance,
     locations: rules.locations.map((l) => ({ name: l.name, lat: Number(l.latitude), lng: Number(l.longitude), radius: l.radius_m })),
     recent,
-    shift: { start: (await settings.get('shift_start', '10:00')), end: (await settings.get('shift_end', '19:00')), grace: Number(await settings.get('grace_minutes', '0')) || 0 },
+    shift,
+    // an earlier day with check-in but no check-out (warning so the employee can regularize it)
+    missedOut: await db.row(
+      `SELECT a.att_date, a.check_in FROM attendance a WHERE a.employee_id = ? AND a.att_date < ? AND a.att_date >= ? AND a.check_in IS NOT NULL AND a.check_out IS NULL AND a.id <> ?
+         AND NOT EXISTS (SELECT 1 FROM att_regularizations g WHERE g.employee_id = a.employee_id AND g.att_date = a.att_date AND g.status IN ('pending','pending_manager','approved'))
+       ORDER BY a.att_date DESC LIMIT 1`,
+      [empId, U.ymd(), U.addDays(U.ymd(), -7), today ? today.id : 0]),
     serverTime: U.nowSql(),
   };
 }
@@ -51,10 +74,15 @@ router.get('/api/me/today', ah(async (req, res) => {
   res.json(await todayPayload(req.session.user.employee_id));
 }));
 
+const lastPunch = new Map(); // employee id -> time of last punch request (blocks double taps / scripted spam)
 router.post('/api/me/punch', ah(async (req, res) => {
+  const eid = req.session.user.employee_id;
+  if (Date.now() - (lastPunch.get(eid) || 0) < 4000) return res.status(429).json({ ok: false, message: 'Please wait a few seconds and try again.' });
+  lastPunch.set(eid, Date.now());
   const type = req.body.type === 'out' ? 'out' : 'in';
   const r = await svc.punch(req.session.user.employee_id, {
     type, lat: U.numOrNull(req.body.lat), lng: U.numOrNull(req.body.lng), accuracy: U.numOrNull(req.body.accuracy), source: req.body.source === 'web' ? 'web' : 'app',
+    ip: req.ip, device: req.get('user-agent'),
   });
   res.status(r.ok ? 200 : 422).json({ ...r, state: await todayPayload(req.session.user.employee_id) });
 }));
@@ -99,7 +127,7 @@ async function monthPayload(empId, monthQ) {
       present: m.present + m.wfh, half_day: m.half_day, leave: m.leave, absent: m.absent + m.lwp + m.unmarkedLop, late: m.late,
       work_min: m.work_min, lop: m.lop, paid: m.paidDays, holiday: m.holiday, week_off: m.week_off, latePenalty: m.latePenalty, note: m.note,
     },
-    rules: { shift_start: st.shift_start, shift_end: st.shift_end, grace: Number(st.grace_minutes || 0), late_per_half: Number(st.late_per_halfday || 0), full_h: Number(st.full_day_hours || 0) },
+    rules: await (async () => { const si = await shiftInfo(empId); return { shift: si.name, shift_start: si.start, shift_end: si.end, grace: si.grace, late_per_half: Number(st.late_per_halfday || 0), full_h: si.full_h }; })(),
     statuses: svc.REG_STATUS,
     regs: regs.slice(0, 15),
   };
@@ -145,8 +173,9 @@ router.get('/me/attendance', ah(async (req, res) => {
   const today = await db.row('SELECT * FROM attendance WHERE employee_id = ? AND att_date = ?', [emp.id, U.ymd()]);
   const run = await db.row('SELECT status FROM payroll_runs WHERE month = ?', [month]);
   res.render('me/attendance', {
-    ...(await appHead(emp.id)), today, regBy, locked: !!(run && run.status === 'finalized'), s2: await settings.all(),
-    title: 'My Attendance', month, rows, m, dim, CODE: svc.ATT_CODE, rules: await svc.attRules(), regs, REG_STATUS: svc.REG_STATUS,
+    ...(await appHead(emp.id)), today, regBy, locked: !!(run && run.status === 'finalized'),
+    s2: await (async () => { const si = await shiftInfo(emp.id); return { ...(await settings.all()), shift_start: si.start, shift_end: si.end, grace_minutes: si.grace, full_day_hours: si.full_h, shift_name: si.name }; })(),
+    title: 'My Attendance', month, rows, m, dim, CODE: svc.ATT_CODE, rules: await svc.attRules(emp.id), regs, REG_STATUS: svc.REG_STATUS,
     regDays: Number(await settings.get('regularize_days', '30')) || 30, prefill: U.dateOrNull(req.query.date),
   });
 }));
@@ -168,7 +197,7 @@ async function applyLeave(empId, body, req) {
   const half = body.half_day && body.half_day !== '0' ? 1 : 0;
   const type = typeId ? await db.row('SELECT * FROM leave_types WHERE id = ? AND active = 1', [typeId]) : null;
   if (!type || !from || !to || to < from) return { ok: false, message: 'Select a leave type and a valid date range.' };
-  const days = await svc.leaveDays(from, to, half && from === to);
+  const days = await svc.leaveDays(from, to, half && from === to, empId);
   if (days <= 0) return { ok: false, message: 'The selected dates are holidays / weekly offs.' };
   const overlap = await db.row(
     "SELECT id FROM leave_requests WHERE employee_id = ? AND status IN ('pending','pending_manager','approved') AND from_date <= ? AND to_date >= ?", [empId, to, from]
@@ -219,7 +248,7 @@ router.get('/api/me/leave-days', ah(async (req, res) => {
   const from = U.dateOrNull(req.query.from);
   const to = U.dateOrNull(req.query.to) || from;
   if (!from || to < from) return res.json({ ok: false, days: 0 });
-  res.json({ ok: true, days: await svc.leaveDays(from, to, req.query.half === '1' && from === to) });
+  res.json({ ok: true, days: await svc.leaveDays(from, to, req.query.half === '1' && from === to, req.session.user.employee_id) });
 }));
 
 router.post('/api/me/leaves', ah(async (req, res) => {

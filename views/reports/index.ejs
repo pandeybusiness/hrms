@@ -1,0 +1,16 @@
+<%- include('../partials/header') %>
+<% const GI = { Attendance: '⏱', Leave: '☂', Employees: '👥', Payroll: '₹' }; %>
+<p class="muted" style="margin-top:0">Pick a report, set the period and filters, then view it on screen or download it as Excel / CSV.</p>
+<% GROUPS.forEach(function (g) { const items = Object.keys(R).filter(function (k) { return R[k].group === g; }); %>
+  <h2 class="rp-gh"><span class="rp-gi g-<%= g.toLowerCase() %>"><%= GI[g] %></span><%= g %> <span class="muted small" style="font-weight:500"><%= items.length %> report(s)</span></h2>
+  <div class="rp-cards">
+    <% items.forEach(function (k) { %>
+      <a href="/reports/<%= k %>" class="rp-card g-<%= g.toLowerCase() %>">
+        <b><%= R[k].title %></b>
+        <span><%= R[k].desc %></span>
+        <em>Open report →</em>
+      </a>
+    <% }) %>
+  </div>
+<% }) %>
+<%- include('../partials/footer') %>

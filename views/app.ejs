@@ -1,21 +1,28 @@
 <%- include('partials/app_head') %>
-  <div class="hero-clock"><div class="date" id="date"></div><div class="clock" id="clock">--:--</div></div>
+  <div class="hero-date" id="date"></div>
 </header>
 
 <main class="wrap overlap">
-  <section class="card">
-    <div class="today-top">
+  <div id="missedBar" class="missed hidden"></div>
+  <% if (locals.polPending) { %><a class="missed pol-bar" href="/me/policies"><span class="mi">!</span><div><b><%= polPending %> polic<%= polPending > 1 ? 'ies' : 'y' %> to acknowledge</b><small>Read and accept the company policy</small></div><span class="go">Open</span></a><% } %>
+  <section class="card ci">
+    <div class="ci-head">
+      <div class="ci-shift"><i id="shDot"></i><div><b id="shName">My shift</b><span id="shiftTxt">–</span></div></div>
       <span class="chip" id="status"><i></i>Loading…</span>
-      <span class="sub" id="shiftTxt"></span>
     </div>
-    <button id="punchBtn" class="punch" disabled>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/></svg>
-      <span class="big" id="punchLabel">…</span>
-      <span class="small" id="punchSub"></span>
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="rg-bg" cx="60" cy="60" r="52"/><circle class="rg-fg" id="rgFg" cx="60" cy="60" r="52"/></svg>
+      <div class="ring-c"><small id="rgTop">Current time</small><b id="clock">--:--</b><span id="rgSub"></span></div>
+    </div>
+    <div class="ci-left" id="ciLeft"></div>
+    <button id="punchBtn" class="punch-btn" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span id="punchLabel">…</span>
     </button>
+    <div class="ci-sub" id="punchSub"></div>
     <div class="trio">
-      <div><b id="tIn">--:--</b><span>Check in</span></div>
-      <div><b id="tOut">--:--</b><span>Check out</span></div>
+      <div><b id="tIn">--:--</b><span>Clock in</span><em id="tInLoc"></em></div>
+      <div><b id="tOut">--:--</b><span>Clock out</span><em id="tOutLoc"></em></div>
       <div><b id="tWork">0h 00m</b><span>Worked</span></div>
     </div>
     <div class="tl" id="tl">

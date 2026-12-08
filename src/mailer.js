@@ -118,6 +118,26 @@ ${BTN('{{link}}', 'Review Request')}${SIGN}`,
     subject: 'Your attendance regularization for {{att_date}} has been {{status}}',
     body: `<p>Dear {{employee_name}},</p><p>Your attendance regularization request for <strong>{{att_date}}</strong> has been <strong>{{status}}</strong>.</p><p>{{note}}</p>${SIGN}`,
   },
+  missed_clock_out: {
+    label: 'Employee: forgot to clock out',
+    subject: 'You did not clock out on {{att_date}}',
+    body: `<p>Dear {{employee_name}},</p><p>You clocked in on <strong>{{att_date}}</strong> at <strong>{{check_in}}</strong> but did not clock out. Until it is corrected, the day counts as <strong>{{counts_as}}</strong>.</p><p>Please raise an attendance regularization with your actual clock-out time.</p>${BTN('{{link}}', 'Regularize Attendance')}${SIGN}`,
+  },
+  hr_missed_clock_out: {
+    label: 'HR: missed clock-out summary',
+    subject: '{{count}} employee(s) did not clock out on {{att_date}}',
+    body: `<p>These employees clocked in on <strong>{{att_date}}</strong> but did not clock out:</p><p>{{list}}</p>${BTN('{{link}}', 'Open Employee Calendar')}`,
+  },
+  helpdesk_ticket: {
+    label: 'HR: new helpdesk ticket',
+    subject: 'Helpdesk: {{subject}} – {{employee_name}}',
+    body: `<p><strong>{{employee_name}}</strong> raised a helpdesk ticket.</p>${INFO([['Category', '{{category}}'], ['Subject', '{{subject}}'], ['Details', '{{reason}}']])}${BTN('{{link}}', 'Open Ticket')}`,
+  },
+  helpdesk_reply: {
+    label: 'Employee: reply on helpdesk ticket',
+    subject: 'Re: {{subject}} ({{status}})',
+    body: `<p>Dear {{employee_name}},</p><p>HR replied to your ticket <strong>{{subject}}</strong>:</p><p style="white-space:pre-line">{{note}}</p><p>Status: <strong>{{status}}</strong></p>${BTN('{{link}}', 'View Ticket')}${SIGN}`,
+  },
   payslip: {
     label: 'Employee: payslip published',
     subject: 'Payslip for {{month}} – {{company_name}}',
@@ -251,6 +271,8 @@ const SAMPLE_VARS = {
   designation: 'Academic Counsellor', ctc_annual: '₹3,84,000.00', joining_date: '15 Dec 2026', expiry_date: '12 Dec 2026', offer_link: 'https://hrms.custin.in/offer/sample',
   emp_code: 'IE0001', onboarding_link: 'https://hrms.custin.in/onboard/sample', login_email: 'ravi@example.com', temp_password: 'Temp@1234', login_url: 'https://hrms.custin.in/login',
   employee_name: 'Ravi Kumar', leave_type: 'Casual Leave', from_date: '10 Dec 2026', to_date: '11 Dec 2026', days: '2', status: 'approved', note: 'Enjoy your time off.',
+  subject: 'Salary slip not visible', category: 'Payroll / salary',
+  check_in: '10:02', counts_as: 'Half day', count: '2', list: 'Ravi Kumar (in 10:02) · Priya Sharma (in 09:55)',
   month: 'November 2026', net_pay: '₹29,450.00', payslip_link: 'https://hrms.custin.in/payslip/1', link: 'https://hrms.custin.in/', remarks: 'Looking forward to joining', extra: 'Employee ID IE0001 has been generated.',
 };
 

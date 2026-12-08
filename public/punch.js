@@ -38,11 +38,13 @@
     });
   }
 
-  /* ---------- clock ---------- */
+  /* ---------- clock / timer ---------- */
+  var skew = 0; // server time - device time (ms), so a wrong phone clock cannot change the timer
+  function now() { return new Date(Date.now() + skew); }
   function tick() {
-    var d = new Date();
-    $('clock').textContent = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    var d = now();
     $('date').textContent = d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    renderTimer();
   }
   setInterval(tick, 1000);
   tick();
@@ -90,78 +92,147 @@
   $('locRetry').addEventListener('click', startWatch);
 
   /* ---------- today ---------- */
+  var RING = 2 * Math.PI * 52;
+  function t12(d) { return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase(); }
+  function hhmmss(sec) { sec = Math.max(0, Math.floor(sec)); return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map(function (x) { return String(x).padStart(2, '0'); }).join(':'); }
+  function atDate(ds, t) { return t ? new Date(ds + 'T' + String(t).slice(0, 8)) : null; }
+  function shiftEnd(t, sh) { // Date the shift ends for the record's day
+    var d = atDate(t.att_date, sh.end + ':00'); if (toMin(sh.end) <= toMin(sh.start)) d = new Date(d.getTime() + 864e5); return d;
+  }
+  function phase() { var t = state && state.today; return !t || !t.check_in ? 'in' : !t.check_out ? 'out' : 'done'; }
+  function renderTimer() {
+    if (!state) return;
+    var t = state.today || {}, sh = state.shift, p = phase(), d = now(), fg = $('rgFg');
+    var shiftSec = Math.max(1, (sh.full_h ? sh.full_h * 60 : sh.minutes) * 60), pct = 0, left = '';
+    fg.setAttribute('class', 'rg-fg ' + p);
+    if (p === 'in') {
+      $('rgTop').textContent = 'Current time';
+      $('clock').textContent = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).toUpperCase();
+      var st = toMin(sh.start), nm = d.getHours() * 60 + d.getMinutes();
+      $('rgSub').textContent = sh.type === 'flexible' ? 'Flexible shift · ' + hmin(shiftSec / 60) : nm < st ? 'Shift starts in ' + hmin(st - nm) : 'Shift started ' + hm(sh.start);
+    } else {
+      var cin = atDate(t.att_date, t.check_in), cout = p === 'done' ? atDate(t.att_date, t.check_out) : d;
+      if (p === 'done' && cout < cin) cout = new Date(cout.getTime() + 864e5);
+      var sec = (cout - cin) / 1000;
+      pct = Math.min(1, sec / shiftSec);
+      $('rgTop').textContent = p === 'done' ? 'Worked today' : 'Working time';
+      $('clock').textContent = hhmmss(sec);
+      $('rgSub').textContent = 'of ' + hmin(shiftSec / 60) + ' shift';
+      if (p === 'out') {
+        var rem = shiftSec - sec;
+        left = rem > 0 ? '<b>' + hmin(rem / 60) + '</b> left · shift ends ' + t12(sh.type === 'flexible' ? new Date(cin.getTime() + shiftSec * 1000) : shiftEnd(t, sh))
+          : '<span class="okc">✓ Shift hours complete</span> · <b>+' + hmin(-rem / 60) + '</b> extra';
+      } else left = sec >= shiftSec ? '<span class="okc">✓ Full shift completed</span>' : 'Short by <b>' + hmin((shiftSec - sec) / 60) + '</b>';
+    }
+    fg.style.strokeDasharray = RING; fg.style.strokeDashoffset = RING * (1 - pct);
+    $('ciLeft').innerHTML = left;
+    $('tWork').textContent = p === 'in' ? '0h 00m' : $('clock').textContent.slice(0, 5).replace(':', 'h ') + 'm';
+  }
   function renderBtn() {
     if (!state) return;
-    var btn = $('punchBtn'), t = state.today;
-    if (t && t.check_in && t.check_out) {
-      btn.className = 'punch done'; $('punchLabel').textContent = 'DONE'; $('punchSub').textContent = 'See you tomorrow'; btn.disabled = true; return;
-    }
-    var isOut = !!(t && t.check_in);
-    btn.className = 'punch' + (isOut ? ' out' : '');
-    $('punchLabel').textContent = isOut ? 'CHECK OUT' : 'CHECK IN';
+    var btn = $('punchBtn'), p = phase();
+    if (p === 'done') { btn.className = 'punch-btn done'; $('punchLabel').textContent = 'Day complete'; $('punchSub').textContent = 'See you tomorrow 👋'; btn.disabled = true; return; }
+    btn.className = 'punch-btn ' + p;
+    $('punchLabel').textContent = busy ? 'Please wait…' : p === 'out' ? 'Clock Out' : 'Clock In';
     var blocked = state.enforced && (!pos || !inside());
-    $('punchSub').textContent = busy ? 'Please wait…' : blocked ? (pos ? 'Go to the office to ' + (isOut ? 'check out' : 'check in') : 'Waiting for location…') : 'Tap to ' + (isOut ? 'check out' : 'check in');
+    $('punchSub').textContent = busy ? 'Verifying your location…' : blocked ? (pos ? 'Go to the office to clock ' + p : 'Waiting for location…')
+      : pos ? 'Location ready · ±' + Math.round(pos.accuracy || 0) + ' m' : 'Location will be recorded';
     btn.disabled = busy || blocked;
   }
   function renderToday() {
-    var t = state.today || {}, sh = state.shift || { start: '10:00', end: '19:00', grace: 0 };
+    var t = state.today || {}, sh = state.shift;
     var cin = toMin(t.check_in), cout = toMin(t.check_out);
-    var late = cin !== null && cin > toMin(sh.start) + (sh.grace || 0) ? cin - toMin(sh.start) : 0;
+    var late = cin !== null && sh.type !== 'flexible' && cin > toMin(sh.start) + (sh.grace || 0) ? cin - toMin(sh.start) : 0;
+    $('shName').textContent = sh.name || 'My shift';
+    $('shDot').style.background = sh.color || '#0b74de';
+    $('shiftTxt').textContent = sh.type === 'flexible' ? 'Flexible · ' + hmin((sh.full_h || 0) * 60) + ' a day' : hm(sh.start) + ' – ' + hm(sh.end);
     var chip = $('status');
-    if (cin !== null && cout !== null) { chip.className = 'chip done'; chip.innerHTML = '<i></i>Day complete'; }
-    else if (cin !== null) { chip.className = 'chip ' + (late ? 'late' : 'in'); chip.innerHTML = '<i></i>' + (late ? 'Checked in · late ' + late + 'm' : 'Checked in' + (t.in_location ? ' · ' + esc(t.in_location) : '')); }
-    else if (t.status) { chip.className = 'chip'; chip.innerHTML = '<i></i>Today: ' + esc(String(t.status).replace('_', ' ')); }
-    else { chip.className = 'chip'; chip.innerHTML = '<i></i>Not checked in'; }
-    $('shiftTxt').textContent = 'Shift ' + sh.start + ' – ' + sh.end;
+    if (cin !== null && cout !== null) { chip.className = 'chip done'; chip.innerHTML = '<i></i>Clocked out'; }
+    else if (cin !== null) { chip.className = 'chip ' + (late ? 'late' : 'in'); chip.innerHTML = '<i></i>' + (late ? 'Late ' + hmin(late) : 'On time'); }
+    else if (t.status) { chip.className = 'chip'; chip.innerHTML = '<i></i>' + esc(String(t.status).replace('_', ' ')); }
+    else { chip.className = 'chip'; chip.innerHTML = '<i></i>Not clocked in'; }
     $('tIn').textContent = cin !== null ? hm(t.check_in) : '--:--';
     $('tOut').textContent = cout !== null ? hm(t.check_out) : '--:--';
-    var worked = cin === null ? 0 : (cout !== null ? cout : nowMin()) - cin;
-    $('tWork').textContent = hmin(worked);
+    $('tInLoc').textContent = t.in_location || '';
+    $('tOutLoc').textContent = t.out_location || '';
+    // missed clock-out on an earlier day
+    var mb = $('missedBar'), mo = state.missedOut;
+    if (mo) {
+      mb.classList.remove('hidden');
+      mb.innerHTML = '<span class="mi">!</span><div><b>You did not clock out on ' + esc(fdate(mo.att_date)) + '</b><small>Clocked in ' + hm(mo.check_in) + ' – hours are not counted until you fix it.</small></div><button type="button" data-fix="' + esc(mo.att_date) + '">Fix</button>';
+    } else mb.classList.add('hidden');
     // timeline: 2h before shift to 3h after
-    var a = Math.max(0, toMin(sh.start) - 120), b = Math.min(1440, toMin(sh.end) + 180), span = b - a;
-    var pct = function (m) { return Math.max(0, Math.min(100, ((m - a) / span) * 100)); };
-    var put = function (el, from, to) { el.style.left = pct(from) + '%'; el.style.width = Math.max(0, pct(to) - pct(from)) + '%'; };
-    put($('tlShift'), toMin(sh.start), toMin(sh.end));
+    var a = Math.max(0, toMin(sh.start) - 120), b = Math.min(1440, toMin(sh.end) > toMin(sh.start) ? toMin(sh.end) + 180 : 1440), span = Math.max(60, b - a);
+    var pctf = function (m) { return Math.max(0, Math.min(100, ((m - a) / span) * 100)); };
+    var put = function (el, from, to) { el.style.left = pctf(from) + '%'; el.style.width = Math.max(0, pctf(to) - pctf(from)) + '%'; };
+    put($('tlShift'), toMin(sh.start), toMin(sh.end) > toMin(sh.start) ? toMin(sh.end) : 1440);
     if (cin !== null) { put($('tlWork'), cin, cout !== null ? cout : nowMin()); } else { $('tlWork').style.width = '0'; }
     if (late) put($('tlLate'), toMin(sh.start), cin); else $('tlLate').style.width = '0';
     var n = nowMin();
     $('tlNow').style.display = n >= a && n <= b && cout === null ? '' : 'none';
-    $('tlNow').style.left = pct(n) + '%';
+    $('tlNow').style.left = pctf(n) + '%';
     var ticks = '', step = Math.max(1, Math.ceil(span / 5 / 60)) * 60;
-    for (var m = a; m <= b; m += step) ticks += '<span>' + String(Math.floor(m / 60)).padStart(2, '0') + ':00</span>';
+    for (var m = a; m <= b; m += step) ticks += '<span>' + String(Math.floor(m / 60) % 24).padStart(2, '0') + ':00</span>';
     $('tlTicks').innerHTML = ticks;
   }
-  function render() { renderToday(); renderLoc(); renderBtn(); }
+  function render() { renderToday(); renderTimer(); renderLoc(); renderBtn(); }
   setInterval(function () { if (state) renderToday(); }, 30000);
   function load() {
     getJSON('/api/me/today').then(function (j) {
       if (!j.ok) { toast(j.message || 'Error', false); return; }
+      if (j.serverTime) { var st = new Date(String(j.serverTime).replace(' ', 'T')); if (!isNaN(st)) skew = st - Date.now(); }
       state = j; render();
     }).catch(function (e) { if (e.message !== 'login') toast('Network error. Check your internet.', false); });
   }
 
   /* ---------- punch ---------- */
-  function send(coords) {
-    var type = state.today && state.today.check_in ? 'out' : 'in';
+  function send(coords, type) {
     var body = new URLSearchParams();
     body.append('type', type);
     if (coords) { body.append('lat', coords.latitude); body.append('lng', coords.longitude); body.append('accuracy', Math.round(coords.accuracy || 0)); }
     return postJSON('/api/me/punch', body).then(function (j) {
       toast(j.message, j.ok);
-      if (j.ok && navigator.vibrate) navigator.vibrate(80);
+      if (j.ok && navigator.vibrate) navigator.vibrate([60, 40, 60]);
       if (j.state) { state = j.state; render(); }
       if (j.ok) loadMonth(curMonth);
     });
   }
-  $('punchBtn').addEventListener('click', function () {
-    if (busy || !state) return;
+  function doPunch(type) {
     busy = true; renderBtn();
-    $('punchSub').textContent = 'Verifying location…';
     var done = function () { busy = false; renderBtn(); };
     var fail = function (e) { if (e.message !== 'session') toast('Network error. Try again.', false); };
-    if (!navigator.geolocation) { send(pos).catch(fail).then(done); return; }
-    navigator.geolocation.getCurrentPosition(function (p) { pos = p.coords; send(p.coords).catch(fail).then(done); },
-      function () { send(pos).catch(fail).then(done); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+    if (!navigator.geolocation) { send(pos, type).catch(fail).then(done); return; }
+    navigator.geolocation.getCurrentPosition(function (p) { pos = p.coords; send(p.coords, type).catch(fail).then(done); },
+      function () { send(pos, type).catch(fail).then(done); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+  }
+  $('punchBtn').addEventListener('click', function () {
+    if (busy || !state) return;
+    var p = phase();
+    if (p === 'done') return;
+    if (p === 'out') {
+      var t = state.today, sh = state.shift, cin = atDate(t.att_date, t.check_in);
+      var need = (sh.full_h ? sh.full_h * 60 : sh.minutes) * 60, sec = (now() - cin) / 1000;
+      if (sec < need) {
+        openSheet('<div class="cf"><div class="cf-ic">⏳</div><h3>Clock out early?</h3><p>Your shift is not complete yet – <b>' + hmin((need - sec) / 60) + '</b> left.' +
+          (sh.half_h && sec / 60 < sh.half_h * 60 ? ' Leaving now may count this day as <b>absent</b>.' : ' Leaving now may count this day as a <b>half day</b>.') + '</p>' +
+          '<div class="two"><button type="button" class="btn ghost" data-cf="no">Keep working</button><button type="button" class="btn danger" data-cf="out">Clock out</button></div></div>');
+        return;
+      }
+    }
+    doPunch(p);
+  });
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-cf]');
+    if (c) { closeSheet(); if (c.getAttribute('data-cf') === 'out') doPunch('out'); return; }
+    var fx = e.target.closest('[data-fix]');
+    if (fx) {
+      var ds = fx.getAttribute('data-fix');
+      var go = function () {
+        var x = month && month.days.filter(function (d) { return d.date === ds; })[0];
+        if (x) { selD = x.d; renderMonth(); dayDetail(x); }
+      };
+      if (month && month.month === ds.slice(0, 7)) go(); else getJSON('/api/me/month?month=' + ds.slice(0, 7)).then(function (j) { if (j.ok) { month = j; curMonth = j.month; renderMonth(); go(); } });
+    }
   });
 
   /* ---------- month calendar ---------- */

@@ -1,0 +1,67 @@
+<%- include('../partials/header') %>
+<%
+  const ICO = function (d) { return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'; };
+  const daysLeft = function (d) { return Math.round((u.parseDate(String(d)) - u.parseDate(today)) / 864e5); };
+%>
+<div class="zkpis">
+  <div class="zk" style="--kc:#f2a600"><span>Serving notice<%- ICO('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2') %></span><b><%= kpi.notice %></b><small>Open separations</small></div>
+  <div class="zk" style="--kc:#257de0"><span>Leaving this month<%- ICO('M3 5h18v16H3zM16 3v4M8 3v4M3 10h18') %></span><b><%= kpi.thisMonth %></b><small>Last working day in <%= u.monthLabel(today.slice(0, 7)) %></small></div>
+  <div class="zk" style="--kc:#ec4647"><span>Past last day<%- ICO('M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z') %></span><b><%= kpi.overdue %></b><small>Still to be closed</small></div>
+  <div class="zk" style="--kc:#6a4ce2"><span>Exits this year<%- ICO('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9') %></span><b><%= kpi.year %></b><small>Completed</small></div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <div class="pills" style="margin:0">
+      <% [['in_notice', 'Serving notice'], ['completed', 'Exited'], ['cancelled', 'Withdrawn'], ['all', 'All']].forEach(function (t) { %>
+      <a href="?status=<%= t[0] %>" class="<%= status === t[0] ? 'active' : '' %>"><%= t[1] %><% if (t[0] !== 'all' && counts[t[0]]) { %> <span class="pill-n"><%= counts[t[0]] %></span><% } %></a><% }) %>
+    </div>
+    <span class="grow"></span><button type="button" class="btn" id="newSep">+ Start separation</button>
+  </div>
+  <% if (!rows.length) { %><div class="empty-s">No separations here.</div><% } else { %>
+  <div class="table-wrap"><table class="t">
+    <tr><th>Employee</th><th>Type</th><th>Reason</th><th>Resigned</th><th>Last working day</th><th>Checklist</th><th>Status</th></tr>
+    <% rows.forEach(function (r) { const left = daysLeft(r.last_day); %>
+    <tr class="row-link" onclick="location.href='/separations/<%= r.id %>'">
+      <td><a href="/separations/<%= r.id %>"><b><%= r.full_name %></b></a><br><small class="muted"><%= r.emp_code %> · <%= r.designation || '' %><%= r.dept ? ' · ' + r.dept : '' %></small></td>
+      <td><%= TYPES[r.sep_type] || r.sep_type %></td>
+      <td><%= r.reason || '—' %></td>
+      <td><%= u.fdate(r.resign_date) %></td>
+      <td><b><%= u.fdate(r.last_day) %></b><% if (r.status === 'in_notice') { %><br><small class="<%= left < 0 ? 'txt-red' : 'muted' %>"><%= left > 0 ? left + ' day' + (left > 1 ? 's' : '') + ' left' : left === 0 ? 'Today' : Math.abs(left) + ' day(s) ago – close it' %></small><% } %></td>
+      <td><span class="ck-bar"><i style="width:<%= Math.round(r.done / CHECK.length * 100) %>%"></i></span><small class="muted"><%= r.done %>/<%= CHECK.length %></small></td>
+      <td><span class="badge badge-<%= r.status === 'in_notice' ? 'amber' : r.status === 'completed' ? 'gray' : 'blue' %>"><%= STATUS[r.status] %></span></td>
+    </tr>
+    <% }) %>
+  </table></div><% } %>
+</div>
+
+<dialog id="sepDlg" class="ma-dlg" style="width:min(600px,95vw)">
+  <div class="ma-dlg-h"><h2 style="margin:0">Start separation</h2><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form method="post" action="/separations">
+    <%- csrfField %>
+    <div class="f"><label>Employee</label><select name="employee_id" required><option value="">Select employee…</option><% employees.forEach(function (e) { %><option value="<%= e.id %>" <%= preEmp === e.id ? 'selected' : '' %>><%= e.full_name %> (<%= e.emp_code %>)</option><% }) %></select></div>
+    <div class="grid g2">
+      <div class="f"><label>Separation type</label><select name="sep_type"><% Object.keys(TYPES).forEach(function (k) { %><option value="<%= k %>"><%= TYPES[k] %></option><% }) %></select></div>
+      <div class="f"><label>Reason</label><select name="reason"><option value="">—</option><% REASONS.forEach(function (r) { %><option><%= r %></option><% }) %></select></div>
+    </div>
+    <div class="grid g3">
+      <div class="f"><label>Resignation date</label><input type="date" name="resign_date" id="sRes" value="<%= today %>" required></div>
+      <div class="f"><label>Notice period (days)</label><input type="number" name="notice_days" id="sNot" min="0" max="180" value="30"></div>
+      <div class="f"><label>Last working day</label><input type="date" name="last_day" id="sLast" required></div>
+    </div>
+    <div class="f"><label>Remarks</label><textarea name="remarks" rows="2" maxlength="2000" placeholder="Anything HR should remember (buyout, pending dues…)"></textarea></div>
+    <label class="check mb"><input type="checkbox" name="rehire" value="1" checked> Eligible for rehire</label>
+    <p class="hint">The employee stays <b>active</b> (can clock in, gets salary) until the last working day. Close the separation from its page once the exit checklist is done.</p>
+    <div class="form-actions" style="justify-content:flex-end"><button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button><button class="btn">Start separation</button></div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var d = document.getElementById('sepDlg'), r = document.getElementById('sRes'), n = document.getElementById('sNot'), l = document.getElementById('sLast');
+  function calc() { if (!r.value) return; var t = new Date(r.value + 'T00:00:00'); t.setDate(t.getDate() + (parseInt(n.value, 10) || 0)); l.value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
+  r.addEventListener('change', calc); n.addEventListener('input', calc); calc();
+  document.getElementById('newSep').addEventListener('click', function () { d.showModal(); });
+  <% if (openNew) { %>d.showModal();<% } %>
+})();
+</script>
+<%- include('../partials/footer') %>

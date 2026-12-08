@@ -20,6 +20,7 @@ app.locals.assetV = require('crypto').createHash('md5').update(require('fs').rea
 const md5f = (f) => require('crypto').createHash('md5').update(require('fs').readFileSync(path.join(__dirname, 'public', f))).digest('hex').slice(0, 8);
 app.locals.appCssV = md5f('app.css');
 app.locals.punchV = md5f('punch.js');
+app.locals.chart = require('./src/charts');
 app.locals.leavesV = md5f('app-leaves.js');
 app.locals.jsV = require('crypto').createHash('md5').update(require('fs').readFileSync(path.join(__dirname, 'public', 'app.js'))).digest('hex').slice(0, 8);
 app.get('/healthz', (req, res) => res.json({ ok: true, db: dbReady, error: dbError }));
@@ -87,6 +88,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(mw.locals);
+app.use(require('./src/audit').middleware);
 app.use(mw.csrfGlobal);
 
 /* ---------- First run: create the admin account ---------- */
@@ -106,13 +108,23 @@ app.use(require('./src/routes/dashboard'));
 app.use(require('./src/routes/me'));
 app.use(require('./src/routes/files'));
 app.use(require('./src/routes/payslip'));
+app.use(require('./src/routes/policies').me);
+app.use(require('./src/routes/helpdesk').me);
 app.use(mw.staffOnly);
+app.use(mw.moduleAccess);
 app.use(require('./src/routes/recruitment'));
 app.use(require('./src/routes/offers'));
 app.use(require('./src/routes/bulk'));
+app.use(require('./src/routes/insights'));
 app.use(require('./src/routes/people'));
 app.use(require('./src/routes/time'));
 app.use(require('./src/routes/payroll'));
+app.use(require('./src/routes/reports'));
+app.use(require('./src/routes/shifts'));
+app.use(require('./src/routes/separations'));
+app.use(require('./src/routes/policies').staff);
+app.use(require('./src/routes/helpdesk').staff);
+app.use(require('./src/routes/assets'));
 app.use(require('./src/routes/admin'));
 
 app.use((req, res) => res.status(404).render('error', { title: 'Not found', message: 'The page you are looking for does not exist.' }));
@@ -129,4 +141,5 @@ app.use((err, req, res, next) => {
 
 initDb().finally(() => {
   app.listen(config.port, () => console.log(`HRMS running on port ${config.port}`));
+  if (process.env.NO_JOBS !== '1') require('./src/jobs').start();
 });

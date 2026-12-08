@@ -1,0 +1,26 @@
+<%- include('../partials/header') %>
+<%
+  const DOC = '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h6"/></svg>';
+  const pend = policies.filter(function (p) { return p.ack_required && !p.acked_at; }).length;
+%>
+<% if (pend) { %><div class="alert alert-warning">Please read and acknowledge <b><%= pend %></b> polic<%= pend > 1 ? 'ies' : 'y' %>.</div><% } %>
+<% if (!policies.length) { %><div class="card"><div class="empty-s">No company policies have been published yet.</div></div><% } else { %>
+<div class="pol-list">
+  <% policies.forEach(function (p) { %>
+  <div class="pol">
+    <span class="pol-ic"><%- DOC %></span>
+    <div class="grow">
+      <h3><%= p.title %></h3>
+      <div class="pol-meta"><span class="badge badge-gray"><%= p.category %></span><span>Updated <%= u.fdate(p.updated_at || p.created_at) %></span>
+        <% if (p.acked_at) { %><span class="badge badge-green">✓ Acknowledged <%= u.fdate(p.acked_at) %></span><% } else if (p.ack_required) { %><span class="badge badge-amber">Action needed</span><% } %></div>
+      <% if (p.summary) { %><p><%= p.summary %></p><% } %>
+    </div>
+    <div class="pol-acts">
+      <% if (p.file_id) { %><a href="/files/<%= p.file_id %>" target="_blank" class="btn btn-light btn-sm">Read document</a><% } %>
+      <% if (p.ack_required && !p.acked_at) { %><form method="post" action="/me/policies/<%= p.id %>/ack" class="inline" data-confirm="I have read and understood &quot;<%= p.title.replace(/"/g, '') %>&quot;."><%- csrfField %><button class="btn btn-sm">I acknowledge</button></form><% } %>
+    </div>
+  </div>
+  <% }) %>
+</div>
+<% } %>
+<%- include('../partials/footer') %>

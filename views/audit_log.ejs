@@ -3,15 +3,25 @@
 <div class="card-h mb">
   <div class="pills" style="margin:0">
     <a href="/audit-log" class="<%= view === 'activity' ? 'active' : '' %>">Activity</a>
+    <a href="/audit-log?view=system" class="<%= view === 'system' ? 'active' : '' %>">All actions</a>
     <a href="/audit-log?view=emails" class="<%= view === 'emails' ? 'active' : '' %>">Emails sent</a>
   </div>
-  <form method="get" class="inline-form"><% if (view === 'emails') { %><input type="hidden" name="view" value="emails"><% } %>
-    <div class="f"><input type="search" name="q" value="<%= q %>" placeholder="<%= view === 'emails' ? 'Search email / subject' : 'Search action / candidate / user' %>" style="min-width:260px"></div>
+  <form method="get" class="inline-form"><% if (view !== 'activity') { %><input type="hidden" name="view" value="<%= view %>"><% } %>
+    <div class="f"><input type="search" name="q" value="<%= q %>" placeholder="<%= view === 'emails' ? 'Search email / subject' : view === 'system' ? 'Search user / action / IP' : 'Search action / candidate / user' %>" style="min-width:260px"></div>
     <button class="btn btn-sm btn-light">Search</button>
   </form>
 </div>
 <div class="card table-wrap" style="padding:0">
-  <% if (!rows.length) { %><div class="empty">Nothing logged yet.</div><% } else if (view === 'emails') { %>
+  <% if (!rows.length) { %><div class="empty">Nothing logged yet.</div><% } else if (view === 'system') { %>
+  <table class="t">
+    <tr><th style="width:160px">Time</th><th>User</th><th>Action</th><th>Page</th><th>IP address</th></tr>
+    <% rows.forEach(function (a) { %><tr>
+      <td class="nowrap small"><%= u.fdatetime(a.created_at) %></td>
+      <td><b><%= a.user_name || '—' %></b> <small class="muted"><%= a.role || '' %></small></td>
+      <td><%= a.action %></td><td class="small muted"><%= a.path %></td><td class="small muted"><%= a.ip || '' %></td>
+    </tr><% }) %>
+  </table>
+  <% } else if (view === 'emails') { %>
   <table class="t">
     <tr><th>Time</th><th>To</th><th>Subject</th><th>Template</th><th>Status</th><th>Error</th><th></th></tr>
     <% rows.forEach(function (l) { %><tr>
@@ -33,5 +43,5 @@
   </table>
   <% } %>
 </div>
-<p class="small muted">Showing the latest 300 entries.</p>
+<p class="small muted">Showing the latest <%= view === 'system' ? 500 : 300 %> entries. "All actions" records every save made by any signed-in user (the form contents themselves are not stored).</p>
 <%- include('partials/footer') %>

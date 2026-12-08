@@ -1,0 +1,105 @@
+<%- include('../partials/header') %>
+<%
+  const left = Math.round((u.parseDate(String(sp.last_day)) - u.parseDate(today)) / 864e5);
+  const done = CHECK.filter(function (c) { return check[c[0]]; }).length;
+  const open = sp.status === 'in_notice';
+  const tenure = (function () { if (!sp.date_of_joining) return '—'; const a = u.parseDate(String(sp.date_of_joining)), b = u.parseDate(String(sp.last_day)); let m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); if (b.getDate() < a.getDate()) m--; m = Math.max(0, m); return (m >= 12 ? Math.floor(m / 12) + ' yr ' : '') + (m % 12) + ' mo'; })();
+  const step = sp.status === 'completed' ? 3 : sp.status === 'cancelled' ? 0 : left <= 0 ? 2 : 1;
+%>
+<p style="margin:0 0 12px"><a href="/separations">← All separations</a></p>
+<div class="card">
+  <div class="sp-head">
+    <span class="avatar u-av"><%= sp.full_name[0] %></span>
+    <div class="grow"><h2><a href="/employees/<%= sp.employee_id %>"><%= sp.full_name %></a></h2>
+      <div class="muted small"><%= sp.emp_code %> · <%= sp.designation || '' %><%= sp.dept ? ' · ' + sp.dept : '' %><%= sp.reporting_to ? ' · Reports to ' + sp.reporting_to : '' %></div></div>
+    <span class="badge badge-<%= sp.status === 'in_notice' ? 'amber' : sp.status === 'completed' ? 'gray' : 'blue' %>" style="font-size:13px"><%= STATUS[sp.status] %></span>
+  </div>
+  <% if (sp.status !== 'cancelled') { %>
+  <div class="sp-steps">
+    <div class="on"><b>Resigned</b><%= u.fdate(sp.resign_date) %></div>
+    <div class="<%= step >= 1 ? 'on' : '' %>"><b>Notice period</b><%= sp.notice_days %> days</div>
+    <div class="<%= step >= 2 ? 'on' : '' %>"><b>Last working day</b><%= u.fdate(sp.last_day) %><%= open && left > 0 ? ' · ' + left + ' days left' : '' %></div>
+    <div class="<%= step >= 3 ? 'on' : '' %>"><b>Exited</b><%= sp.completed_at ? u.fdate(sp.completed_at) : '—' %></div>
+  </div>
+  <% } else { %><div class="alert alert-info" style="margin-top:14px">Withdrawn on <%= u.fdate(sp.completed_at) %> – the employee continues as active.</div><% } %>
+</div>
+
+<div class="grid g2" style="align-items:start">
+  <div class="card">
+    <div class="card-h"><h2>Exit checklist</h2><span class="muted small"><%= done %>/<%= CHECK.length %> done</span></div>
+    <form method="post" action="/separations/<%= sp.id %>/checklist">
+      <%- csrfField %>
+      <div class="ck-list">
+        <% CHECK.forEach(function (c) { const v = check[c[0]]; const p = v ? String(v).split('|') : []; %>
+        <label><input type="checkbox" name="<%= c[0] %>" value="1" <%= v ? 'checked' : '' %> <%= sp.status === 'cancelled' ? 'disabled' : '' %>><span><%= c[1] %></span><% if (v) { %><small><%= u.fdate(p[0]) %><%= p[1] ? ' · ' + p[1] : '' %></small><% } %></label>
+        <% }) %>
+      </div>
+      <% if (sp.status !== 'cancelled') { %><div class="form-actions"><button class="btn btn-light">Save checklist</button></div><% } %>
+    </form>
+    <h3 class="mt" style="font-size:14px">Company assets with <%= sp.full_name.split(' ')[0] %></h3>
+    <% const as = locals.assets || []; if (!as.length) { %><p class="muted small" style="margin:4px 0">No assets assigned. <a href="/assets">Assets register →</a></p><% } else { %>
+    <div class="plist" style="max-height:none">
+      <% as.forEach(function (a) { %><div class="pr"><span class="grow"><b><%= a.name %></b> <small><%= a.category %><%= a.serial_no ? ' · ' + a.serial_no : '' %></small><br><small>Since <%= u.fdate(a.assigned_on) %></small></span>
+        <form method="post" action="/assets/<%= a.id %>/return" class="inline" data-confirm="Mark &quot;<%= a.name.replace(/"/g, '') %>&quot; as returned?"><%- csrfField %><button class="btn btn-sm btn-light">Returned</button></form></div><% }) %>
+    </div><% } %>
+    <h3 class="mt" style="font-size:14px">Full &amp; final</h3>
+    <dl class="kv">
+      <% (locals.loans || []).forEach(function (l) { %><dt><%= l.kind === 'loan' ? 'Loan' : 'Advance' %><%= l.label ? ' – ' + l.label : '' %></dt><dd class="txt-red">Recover <%= u.inr(l.left) %></dd><% }) %>
+      <% if (!(locals.loans || []).length) { %><dt>Loans / advances</dt><dd>None outstanding</dd><% } %>
+      <dt>Final salary</dt><dd>Pro-rated to <%= u.fdate(sp.last_day) %> in the <a href="/payroll"><%= u.monthLabel(String(sp.last_day).slice(0, 7)) %> payroll</a></dd>
+    </dl>
+    <p class="hint">Add leave encashment, notice-period recovery or a pending bonus as a one-time item in <a href="/payroll/adjustments?new=1&emp=<%= sp.employee_id %>">Loans &amp; Adjustments</a> for the final month.</p>
+    <% if (leaveBal.length) { %>
+    <h3 class="mt" style="font-size:14px">Leave balance (for F&amp;F)</h3>
+    <div class="kv"><% leaveBal.forEach(function (b) { %><dt><%= b.name %></dt><dd><%= Math.round(b.balance * 10) / 10 %> day(s)</dd><% }) %></div>
+    <% } %>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-h"><h2>Details</h2></div>
+      <% if (open) { %>
+      <form method="post" action="/separations/<%= sp.id %>/update">
+        <%- csrfField %>
+        <div class="grid g2">
+          <div class="f"><label>Type</label><select name="sep_type"><% Object.keys(TYPES).forEach(function (k) { %><option value="<%= k %>" <%= sp.sep_type === k ? 'selected' : '' %>><%= TYPES[k] %></option><% }) %></select></div>
+          <div class="f"><label>Reason</label><select name="reason"><option value="">—</option><% REASONS.forEach(function (r) { %><option <%= sp.reason === r ? 'selected' : '' %>><%= r %></option><% }) %><% if (sp.reason && REASONS.indexOf(sp.reason) < 0) { %><option selected><%= sp.reason %></option><% } %></select></div>
+        </div>
+        <div class="f"><label>Last working day</label><input type="date" name="last_day" value="<%= sp.last_day %>" required></div>
+        <div class="f"><label>Remarks</label><textarea name="remarks" rows="2" maxlength="2000"><%= sp.remarks || '' %></textarea></div>
+        <label class="check mb"><input type="checkbox" name="rehire" value="1" <%= sp.rehire ? 'checked' : '' %>> Eligible for rehire</label>
+        <div class="form-actions"><button class="btn btn-light">Save changes</button></div>
+      </form>
+      <% } else { %>
+      <dl class="kv">
+        <dt>Type</dt><dd><%= TYPES[sp.sep_type] || sp.sep_type %></dd>
+        <dt>Reason</dt><dd><%= sp.reason || '—' %></dd>
+        <dt>Last working day</dt><dd><%= u.fdate(sp.last_day) %></dd>
+        <dt>Rehire</dt><dd><%= sp.rehire ? 'Eligible' : 'Not eligible' %></dd>
+        <dt>Remarks</dt><dd><%= sp.remarks || '—' %></dd>
+      </dl>
+      <% } %>
+      <dl class="kv" style="margin-top:12px">
+        <dt>Joined</dt><dd><%= u.fdate(sp.date_of_joining) %> · <%= tenure %></dd>
+        <dt>Started by</dt><dd><%= sp.created_by || '—' %> · <%= u.fdate(sp.created_at) %></dd>
+      </dl>
+    </div>
+
+    <% if (open) { %>
+    <div class="card">
+      <h2>Close separation</h2>
+      <p class="muted small" style="margin-top:0">Marks the employee as <b>exited</b> from the last working day. <%= done < CHECK.length ? (CHECK.length - done) + ' checklist item(s) are still open.' : 'Checklist complete.' %></p>
+      <form method="post" action="/separations/<%= sp.id %>/complete" data-confirm="Mark <%= sp.full_name.replace(/"/g, '') %> as exited?">
+        <%- csrfField %>
+        <label class="check mb"><input type="checkbox" checked onchange="this.form.disable_login.value = this.checked ? '1' : '0'"> Disable their HRMS / app login</label>
+        <input type="hidden" name="disable_login" value="1">
+        <div class="form-actions"><button class="btn btn-red">Mark as exited</button></div>
+      </form>
+      <form method="post" action="/separations/<%= sp.id %>/cancel" data-confirm="Withdraw this resignation? The employee stays active." style="margin-top:10px">
+        <%- csrfField %><button class="btn btn-light btn-sm">Resignation withdrawn</button>
+      </form>
+    </div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/footer') %>

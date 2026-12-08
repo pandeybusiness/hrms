@@ -1,0 +1,130 @@
+<%- include('../partials/header') %>
+<%
+  const CODE = { present: ['P', 'c-p'], absent: ['A', 'c-a'], half_day: ['HD', 'c-h'], wfh: ['WFH', 'c-w'], leave: ['L', 'c-l'], lwp: ['LWP', 'c-x'], holiday: ['H', 'c-ho'], week_off: ['WO', 'c-o'], unmarked: ['–', 'c-u'], na: ['', 'c-na'] };
+  const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7));
+  const prev = new Date(y, mo - 2, 1), next = new Date(y, mo, 1);
+  const ym = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const keep = [dept ? 'dept=' + dept : '', shift ? 'shift=' + shift : '', q ? 'q=' + encodeURIComponent(q) : ''].filter(Boolean).join('&');
+  const days = []; for (let d = 1; d <= dim; d++) { const ds = month + '-' + String(d).padStart(2, '0'); days.push({ d: d, ds: ds, wd: new Date(y, mo - 1, d).getDay() }); }
+  const tot = { present: 0, absent: 0, leave: 0, unmarked: 0, late: 0, missed: 0 };
+  emps.forEach(function (e) { const m = ms[e.id]; if (!m) return; tot.present += m.present + m.wfh; tot.absent += m.absent + m.lwp; tot.leave += m.leave; tot.unmarked += m.unmarked; tot.late += m.late; tot.missed += m.missed_out; });
+%>
+<form class="dfilters" method="get" id="calF">
+  <div class="cal-nav">
+    <a class="btn btn-light btn-sm" href="?month=<%= ym(prev) %><%= keep ? '&' + keep : '' %>" aria-label="Previous month">‹</a>
+    <input type="month" name="month" value="<%= month %>" onchange="this.form.submit()">
+    <a class="btn btn-light btn-sm" href="?month=<%= ym(next) %><%= keep ? '&' + keep : '' %>" aria-label="Next month">›</a>
+  </div>
+  <select name="dept" onchange="this.form.submit()"><option value="">All departments</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= dept === d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select>
+  <select name="shift" onchange="this.form.submit()"><option value="">All shifts</option><% shifts.forEach(function (s) { %><option value="<%= s.id %>" <%= shift === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %></select>
+  <input type="search" name="q" value="<%= q || '' %>" placeholder="Search name / code">
+  <span class="grow"></span>
+  <% if (!locked) { %><button type="button" class="btn btn-sm" id="bulkBtn" disabled><span>Bulk update (<b id="selN">0</b>)</span></button><% } %>
+</form>
+
+<% if (locked) { %><div class="alert alert-info">Payroll for <%= u.monthLabel(month) %> is finalized – attendance for this month is locked.</div><% } %>
+
+<div class="cal-leg">
+  <% [['present', 'Present'], ['wfh', 'WFH'], ['half_day', 'Half day'], ['leave', 'Paid leave'], ['absent', 'Absent'], ['lwp', 'LWP'], ['holiday', 'Holiday'], ['week_off', 'Week off'], ['unmarked', 'Not marked']].forEach(function (x) { %><span><i class="cc <%= CODE[x[0]][1] %>"><%= CODE[x[0]][0] %></i><%= x[1] %></span><% }) %>
+  <span><i class="cc c-p"><b class="dl"></b>P</i>Late</span><span><i class="cc c-p"><b class="dm"></b>P</i>No clock-out</span>
+  <span class="grow"></span><span class="muted small"><%= emps.length %> employees · <%= tot.late %> late marks · <%= tot.missed %> missed clock-outs</span>
+</div>
+
+<div class="cal-wrap">
+  <% if (!emps.length) { %><div class="ch-empty">No employees match these filters.</div><% } else { %>
+  <table class="cal-t">
+    <thead><tr>
+      <th class="cal-emp"><% if (!locked) { %><input type="checkbox" id="selAll" aria-label="Select all"><% } %> Employee</th>
+      <% days.forEach(function (x) { %><th class="<%= x.wd === 0 ? 'sun' : '' %> <%= x.ds === today ? 'tdy' : '' %>"><small><%= WD[x.wd] %></small><%= x.d %></th><% }) %>
+      <th class="cal-s" data-tip="Present + WFH">P</th><th class="cal-s" data-tip="Absent + LWP">A</th><th class="cal-s" data-tip="Paid leave">L</th><th class="cal-s" data-tip="Loss of pay days">LOP</th>
+    </tr></thead>
+    <tbody>
+    <% emps.forEach(function (e) { const m = ms[e.id] || { days: {} }; %>
+      <tr>
+        <td class="cal-emp"><% if (!locked) { %><input type="checkbox" class="selE" value="<%= e.id %>" aria-label="Select <%= e.full_name %>"><% } %>
+          <a href="/employees/<%= e.id %>"><b><%= e.full_name %></b></a><small><%= e.emp_code || '' %><%= m.shift ? ' · ' + m.shift : '' %></small></td>
+        <% days.forEach(function (x) { const c = m.days[x.d] || {}; const k = CODE[c.st] || ['·', 'c-e']; const tip = (u.fdate(x.ds)) + ' · ' + (ATT[c.st] || (c.st === 'unmarked' ? 'Not marked' : c.st === 'na' ? 'Not in service' : 'No record')) + (c.in ? ' · In ' + c.in : '') + (c.out ? ' · Out ' + c.out : '') + (c.work ? ' · ' + Math.floor(c.work / 60) + 'h ' + (c.work % 60) + 'm' : '') + (c.late ? ' · Late ' + c.late + ' min' : '') + (c.missed ? ' · No clock-out' : ''); %>
+        <td class="<%= x.wd === 0 ? 'sun' : '' %> <%= x.ds === today ? 'tdy' : '' %>"><% if (c.st === 'na') { %><span class="cc c-na"></span><% } else { %><button type="button" class="cc <%= k[1] %>" data-tip="<%= tip %>" data-e="<%= e.id %>" data-n="<%= e.full_name %>" data-d="<%= x.ds %>" data-s="<%= ATT[c.st] ? c.st : '' %>" data-i="<%= c.in %>" data-o="<%= c.out %>" <%= locked ? 'disabled' : '' %>><% if (c.late) { %><b class="dl"></b><% } %><% if (c.missed) { %><b class="dm"></b><% } %><%= k[0] %></button><% } %></td>
+        <% }) %>
+        <td class="cal-s"><b><%= (m.present || 0) + (m.wfh || 0) + (m.half_day || 0) / 2 %></b></td><td class="cal-s"><%= (m.absent || 0) + (m.lwp || 0) %></td><td class="cal-s"><%= m.leave || 0 %></td><td class="cal-s <%= m.lop ? 'bad' : '' %>" data-tip="<%= m.note || 'No loss of pay' %>"><%= m.lop || 0 %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<% if (!locked) { %>
+<dialog id="dayDlg" class="ma-dlg" style="width:min(460px,95vw)">
+  <div class="ma-dlg-h"><div><h2 style="margin:0" id="dTitle">Edit day</h2><small class="muted" id="dSub"></small></div><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form method="post" action="/attendance/calendar/set">
+    <%- csrfField %>
+    <input type="hidden" name="employee_id" id="dE"><input type="hidden" name="date" id="dD"><input type="hidden" name="qs" value="<%= keep %>">
+    <div class="f"><label>Status</label>
+      <div class="st-pick">
+        <% Object.keys(ATT).forEach(function (k) { %><label><input type="radio" name="status" value="<%= k %>"><span class="cc <%= CODE[k][1] %>"><%= CODE[k][0] %></span><%= ATT[k] %></label><% }) %>
+        <label><input type="radio" name="status" value=""><span class="cc c-u">–</span>Clear</label>
+      </div></div>
+    <div class="grid g2">
+      <div class="f"><label>Clock in</label><input type="time" name="check_in" id="dI"></div>
+      <div class="f"><label>Clock out</label><input type="time" name="check_out" id="dO"></div>
+    </div>
+    <div class="f"><label>Note</label><input type="text" name="note" maxlength="255" placeholder="Reason (kept in the record)"></div>
+    <div class="form-actions" style="justify-content:flex-end"><button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button><button class="btn">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="bulkDlg" class="ma-dlg" style="width:min(520px,95vw)">
+  <div class="ma-dlg-h"><div><h2 style="margin:0">Bulk update attendance</h2><small class="muted"><span id="bN">0</span> employee(s) selected</small></div><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form method="post" action="/attendance/calendar/bulk" id="bulkF" data-confirm="Update attendance for the selected employees and dates?">
+    <%- csrfField %>
+    <div id="bEmps"></div>
+    <div class="grid g2">
+      <div class="f"><label>From</label><input type="date" name="from" required value="<%= month %>-01"></div>
+      <div class="f"><label>To</label><input type="date" name="to" required value="<%= month %>-01"></div>
+    </div>
+    <div class="f"><label>Status</label><select name="status" required>
+      <% Object.keys(ATT).forEach(function (k) { %><option value="<%= k %>"><%= ATT[k] %></option><% }) %><option value="clear">Clear (delete records)</option></select></div>
+    <div class="grid g2">
+      <div class="f"><label>Clock in <small class="muted">(optional)</small></label><input type="time" name="check_in"></div>
+      <div class="f"><label>Clock out <small class="muted">(optional)</small></label><input type="time" name="check_out"></div>
+    </div>
+    <div class="f"><label>Note</label><input type="text" name="note" maxlength="255" placeholder="e.g. Office closed – marked present"></div>
+    <label class="check"><input type="checkbox" name="skip_off" value="1" checked> Skip week offs and holidays</label>
+    <div class="form-actions" style="justify-content:flex-end"><button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button><button class="btn">Update</button></div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  var dlg = document.getElementById('dayDlg');
+  document.querySelectorAll('.cal-t button.cc').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.getElementById('dE').value = b.dataset.e;
+      document.getElementById('dD').value = b.dataset.d;
+      document.getElementById('dTitle').textContent = b.dataset.n;
+      var p = b.dataset.d.split('-'); document.getElementById('dSub').textContent = new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+      dlg.querySelectorAll('input[name=status]').forEach(function (r) { r.checked = r.value === (b.dataset.s || 'present'); });
+      document.getElementById('dI').value = b.dataset.i || '';
+      document.getElementById('dO').value = b.dataset.o || '';
+      dlg.querySelector('input[name=note]').value = '';
+      dlg.showModal();
+    });
+  });
+  var all = document.getElementById('selAll'), btn = document.getElementById('bulkBtn');
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.selE'));
+  function sync() { var n = boxes.filter(function (x) { return x.checked; }).length; document.getElementById('selN').textContent = n; btn.disabled = !n; if (all) all.checked = n && n === boxes.length; }
+  boxes.forEach(function (x) { x.addEventListener('change', sync); });
+  if (all) all.addEventListener('change', function () { boxes.forEach(function (x) { x.checked = all.checked; }); sync(); });
+  btn.addEventListener('click', function () {
+    var wrap = document.getElementById('bEmps'); wrap.innerHTML = '';
+    var sel = boxes.filter(function (x) { return x.checked; });
+    sel.forEach(function (x) { var i = document.createElement('input'); i.type = 'hidden'; i.name = 'emp'; i.value = x.value; wrap.appendChild(i); });
+    document.getElementById('bN').textContent = sel.length;
+    document.getElementById('bulkDlg').showModal();
+  });
+})();
+</script>
+<% } %>
+<%- include('../partials/footer') %>

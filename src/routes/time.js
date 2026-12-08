@@ -48,7 +48,6 @@ router.post('/attendance', ah(async (req, res) => {
   const date = U.dateOrNull(req.body.date);
   if (!date) return res.redirect('/attendance');
   const st = req.body.st || {};
-  const rules = await svc.attRules();
   let n = 0;
   // form keys are "e<employeeId>" (non-numeric so qs keeps them as object keys)
   for (const [empId, status] of Object.entries(st)) {
@@ -61,7 +60,7 @@ router.post('/attendance', ah(async (req, res) => {
     if (!ATT_STATUSES[status]) continue;
     const cin = /^\d{2}:\d{2}/.test(req.body.in?.[empId] || '') ? req.body.in[empId].slice(0, 5) : null;
     const cout = /^\d{2}:\d{2}/.test(req.body.out?.[empId] || '') ? req.body.out[empId].slice(0, 5) : null;
-    const ev = svc.evalPunch(rules, cin, cout);
+    const ev = svc.evalPunch(await svc.attRules(id), cin, cout);
     await db.q(
       `INSERT INTO attendance (employee_id, att_date, status, check_in, check_out, note, late_min, work_min) VALUES (?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE status = VALUES(status), check_in = VALUES(check_in), check_out = VALUES(check_out), note = VALUES(note),
@@ -215,7 +214,7 @@ router.post('/leaves/add', ah(async (req, res) => {
   const to = U.dateOrNull(req.body.to_date) || from;
   if (!empId || !type || !from || to < from) { flash(req, 'error', 'Fill employee, leave type and dates.'); return res.redirect('/leaves'); }
   const half = req.body.half_day && from === to ? 1 : 0;
-  const days = await svc.leaveDays(from, to, half);
+  const days = await svc.leaveDays(from, to, half, empId);
   const id = await db.insert('leave_requests', {
     employee_id: empId, leave_type_id: type.id, from_date: from, to_date: to, days, half_day: half, reason: U.str(req.body.reason, 1000), status: 'approved', reviewed_by: req.session.user.id, reviewed_at: U.nowSql(),
   });

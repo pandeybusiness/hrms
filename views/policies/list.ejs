@@ -1,0 +1,74 @@
+<%- include('../partials/header') %>
+<%
+  const DOC = '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h6"/></svg>';
+  const editing = edit ? policies.find(function (p) { return p.id === edit; }) : null;
+  const viewing = view ? policies.find(function (p) { return p.id === view; }) : null;
+  const kb = function (n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; };
+%>
+<div class="toolbar">
+  <span class="muted small"><%= policies.filter(function (p) { return p.active; }).length %> published · employees see them in <b>My Space → Policies</b> and in the mobile app</span>
+  <span class="grow"></span>
+  <a href="/policies?new=1" class="btn">+ Add policy / document</a>
+</div>
+
+<% if (!policies.length) { %>
+<div class="card"><div class="empty-s">No policies yet. Add your leave policy, code of conduct, employee handbook or HR forms so every employee can read them in one place.</div></div>
+<% } else { %>
+<div class="pol-list">
+  <% policies.forEach(function (p) { const pct = active ? Math.round(p.acks / active * 100) : 0; %>
+  <div class="pol" style="<%= p.active ? '' : 'opacity:.6' %>">
+    <span class="pol-ic"><%- DOC %></span>
+    <div class="grow">
+      <h3><%= p.title %></h3>
+      <div class="pol-meta"><span class="badge badge-gray"><%= p.category %></span><% if (!p.active) { %><span class="badge badge-amber">Hidden</span><% } %>
+        <% if (p.original_name) { %><span><%= p.original_name %> · <%= kb(p.size) %></span><% } %><span>Updated <%= u.fdate(p.updated_at || p.created_at) %></span></div>
+      <% if (p.summary) { %><p><%= p.summary.length > 260 ? p.summary.slice(0, 260) + '…' : p.summary %></p><% } %>
+      <% if (p.ack_required) { %><div style="margin-top:8px"><span class="ck-bar"><i style="width:<%= pct %>%"></i></span><a href="/policies?acks=<%= p.id %>" class="small"><%= p.acks %> / <%= active %> acknowledged</a></div><% } %>
+    </div>
+    <div class="pol-acts">
+      <% if (p.file_id) { %><a href="/files/<%= p.file_id %>" target="_blank" class="btn btn-light btn-sm">Open</a><% } %>
+      <a href="/policies?edit=<%= p.id %>" class="btn btn-light btn-sm">Edit</a>
+      <form method="post" action="/policies/<%= p.id %>/delete" class="inline" data-confirm="Delete &quot;<%= p.title.replace(/"/g, '') %>&quot; and its acknowledgements?"><%- csrfField %><button class="btn btn-light btn-sm" aria-label="Delete">🗑</button></form>
+    </div>
+  </div>
+  <% }) %>
+</div>
+<% } %>
+
+<dialog id="polDlg" class="ma-dlg" style="width:min(620px,95vw)">
+  <div class="ma-dlg-h"><h2 style="margin:0"><%= editing ? 'Edit policy' : 'Add policy / document' %></h2><button type="button" class="ma-x" onclick="location.href='/policies'" aria-label="Close">✕</button></div>
+  <% const v = editing || { title: '', category: 'HR Policy', summary: '', ack_required: 1, active: 1 }; %>
+  <form method="post" action="/policies" enctype="multipart/form-data">
+    <%- csrfField %>
+    <% if (editing) { %><input type="hidden" name="id" value="<%= editing.id %>"><% } %>
+    <div class="grid g2">
+      <div class="f"><label>Title</label><input type="text" name="title" required maxlength="150" value="<%= v.title %>" placeholder="e.g. Leave Policy 2026"></div>
+      <div class="f"><label>Category</label><select name="category"><% CATS.forEach(function (c) { %><option <%= v.category === c ? 'selected' : '' %>><%= c %></option><% }) %></select></div>
+    </div>
+    <div class="f"><label>Document <small class="muted">(PDF, DOC, DOCX, JPG, PNG – max 5 MB)</small></label><input type="file" name="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
+      <% if (editing && editing.original_name) { %><div class="hint">Current: <a href="/files/<%= editing.file_id %>" target="_blank"><%= editing.original_name %></a>. Choose a file only to replace it.</div>
+      <label class="check" style="margin-top:6px"><input type="checkbox" name="reack" value="1"> New version – ask everyone to acknowledge again</label><% } %></div>
+    <div class="f"><label>Summary / text</label><textarea name="summary" rows="5" maxlength="5000" placeholder="Short summary shown to employees, or the full policy text if there is no document"><%= v.summary || '' %></textarea></div>
+    <label class="check mb"><input type="checkbox" name="ack_required" value="1" <%= v.ack_required ? 'checked' : '' %>> Employees must acknowledge (read &amp; accept)</label>
+    <div class="f" style="max-width:260px"><label>Visibility</label><select name="active"><option value="1" <%= v.active ? 'selected' : '' %>>Published to employees</option><option value="0" <%= !v.active ? 'selected' : '' %>>Hidden (draft)</option></select></div>
+    <div class="form-actions" style="justify-content:flex-end"><a href="/policies" class="btn btn-light">Cancel</a><button class="btn">Save</button></div>
+  </form>
+</dialog>
+
+<% if (viewing) { %>
+<dialog id="ackDlg" class="ma-dlg" style="width:min(620px,95vw)">
+  <div class="ma-dlg-h"><div><h2 style="margin:0"><%= viewing.title %></h2><small class="muted"><%= ackRows.filter(function (r) { return r.acked_at; }).length %> of <%= ackRows.length %> active employees acknowledged</small></div><button type="button" class="ma-x" onclick="location.href='/policies'" aria-label="Close">✕</button></div>
+  <div class="table-wrap" style="max-height:60vh"><table class="t">
+    <tr><th>Employee</th><th>Department</th><th>Acknowledged</th></tr>
+    <% ackRows.forEach(function (r) { %><tr><td><b><%= r.full_name %></b> <small class="muted"><%= r.emp_code %></small></td><td><%= r.dept || '—' %></td><td><% if (r.acked_at) { %><span class="badge badge-green"><%= u.fdatetime(r.acked_at) %></span><% } else { %><span class="badge badge-amber">Pending</span><% } %></td></tr><% }) %>
+  </table></div>
+</dialog>
+<% } %>
+<script>
+(function () {
+  <% if (editing || isNew) { %>document.getElementById('polDlg').showModal();<% } %>
+  <% if (viewing) { %>document.getElementById('ackDlg').showModal();<% } %>
+  <% if (!editing) { %>document.querySelectorAll('a[href="/policies?new=1"]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); document.getElementById('polDlg').showModal(); }); });<% } %>
+})();
+</script>
+<%- include('../partials/footer') %>

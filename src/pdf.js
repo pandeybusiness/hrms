@@ -174,8 +174,8 @@ async function payslipPdf(p, U) {
   const logo = await logoImage();
   const NAVY = '#12295c';
   const inr = (n) => U.inr(n);
-  const earn = [['Basic', p.basic], ['House Rent Allowance', p.hra], ['Conveyance', p.conveyance], ['Medical', p.medical], ['Special Allowance', p.special], ['Other Earnings', p.other_earnings]].filter((x) => Number(x[1]) > 0);
-  const ded = [['Provident Fund', p.pf_employee], ['ESI', p.esi_employee], ['Professional Tax', p.professional_tax], ['Income Tax (TDS)', p.tds], ['Other Deductions', p.other_deductions]].filter((x) => Number(x[1]) > 0);
+  const earn = [['Basic', p.basic], ['House Rent Allowance', p.hra], ['Conveyance', p.conveyance], ['Medical', p.medical], ['Special Allowance', p.special]].concat(p.earnItems || []).concat([['Other Earnings', p.earnItems ? p.otherEarnManual : p.other_earnings]]).filter((x) => Number(x[1]) > 0);
+  const ded = [['Provident Fund', p.pf_employee], ['ESI', p.esi_employee], ['Professional Tax', p.professional_tax], ['Income Tax (TDS)', p.tds]].concat(p.dedItems || []).concat([['Other Deductions', p.dedItems ? p.otherDedManual : p.other_deductions]]).filter((x) => Number(x[1]) > 0);
   const n = Math.max(earn.length, ded.length, 1);
   const body = [[
     { text: 'EARNINGS', style: 'th' }, { text: 'AMOUNT (₹)', style: 'th', alignment: 'right' }, { text: 'DEDUCTIONS', style: 'th' }, { text: 'AMOUNT (₹)', style: 'th', alignment: 'right' },

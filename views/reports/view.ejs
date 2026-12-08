@@ -1,0 +1,90 @@
+<%- include('../partials/header') %>
+<%
+  const has = function (x) { return rep.filters.indexOf(x) >= 0; };
+  const qs = function (extra) {
+    const p = [];
+    ['month', 'from', 'to', 'year', 'emp', 'dept', 'estatus', 'lstatus'].forEach(function (k) {
+      if (!has(k === 'from' || k === 'to' ? 'range' : k)) return;
+      const v = f[k]; if (v !== null && v !== undefined && v !== '') p.push(k + '=' + encodeURIComponent(v));
+    });
+    return p.concat(extra || []).join('&');
+  };
+  const today = u.ymd();
+  const fmtCell = function (v, c) { if (typeof v === 'number' && c.num) return Number.isInteger(v) ? v.toLocaleString('en-IN') : v.toLocaleString('en-IN', { maximumFractionDigits: 2 }); return v; };
+%>
+<div class="rp-wrap">
+  <aside class="rp-nav card">
+    <a href="/reports" class="rp-all">← All reports</a>
+    <% GROUPS.forEach(function (g) { %>
+      <div class="rp-nav-h"><%= g %></div>
+      <% Object.keys(R).filter(function (k) { return R[k].group === g; }).forEach(function (k) { %>
+        <a href="/reports/<%= k %>" class="<%= k === key ? 'on' : '' %>"><%= R[k].title %></a>
+      <% }) %>
+    <% }) %>
+  </aside>
+  <div class="rp-main">
+    <div class="rp-head">
+      <div>
+        <div class="muted small"><%= rep.group %> report</div>
+        <h1 class="rp-title"><%= rep.title %></h1>
+        <div class="muted small"><%= rep.desc %></div>
+      </div>
+      <div class="rp-dl">
+        <a class="btn" href="/reports/<%= key %>?<%= qs(['format=xlsx']) %>">⬇ Excel</a>
+        <a class="btn btn-light" href="/reports/<%= key %>?<%= qs(['format=csv']) %>">CSV</a>
+        <button type="button" class="btn btn-light" onclick="window.print()">Print</button>
+      </div>
+    </div>
+
+    <form method="get" class="card rp-filters" id="rpF">
+      <% if (has('month')) { %><div class="f"><label>Month</label><input type="month" name="month" value="<%= f.month %>" max="<%= today.slice(0, 7) %>"></div><% } %>
+      <% if (has('year')) { %><div class="f"><label>Year</label><select name="year"><% for (let y = new Date().getFullYear() + 1; y >= new Date().getFullYear() - 4; y--) { %><option <%= y === f.year ? 'selected' : '' %>><%= y %></option><% } %></select></div><% } %>
+      <% if (has('range')) { %>
+        <div class="f"><label>From</label><input type="date" name="from" value="<%= f.from %>"></div>
+        <div class="f"><label>To</label><input type="date" name="to" value="<%= f.to %>"></div>
+        <div class="f rp-quick"><label>Quick</label><div>
+          <% const d0 = new Date(); const ym = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+             const tm = ym(d0); const pmD = new Date(d0.getFullYear(), d0.getMonth() - 1, 1); const pm = ym(pmD);
+             const quick = [['Today', today, today], ['Last 7 days', u.addDays(today, -6), today], ['This month', tm + '-01', today], ['Last month', pm + '-01', pm + '-' + String(u.daysInMonth(pm)).padStart(2, '0')]]; %>
+          <% quick.forEach(function (q) { %><button type="button" class="chip-btn<%= f.from === q[1] && f.to === q[2] ? ' on' : '' %>" data-from="<%= q[1] %>" data-to="<%= q[2] %>"><%= q[0] %></button><% }) %>
+        </div></div>
+      <% } %>
+      <% if (has('dept')) { %><div class="f"><label>Department</label><select name="dept"><option value="">All</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= f.dept === d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div><% } %>
+      <% if (has('emp')) { %><div class="f"><label>Employee</label><select name="emp"><option value="">All employees</option><% employees.forEach(function (e) { %><option value="<%= e.id %>" <%= f.emp === e.id ? 'selected' : '' %>><%= e.full_name %> (<%= e.emp_code %>)</option><% }) %></select></div><% } %>
+      <% if (has('estatus')) { %><div class="f"><label>Employees</label><select name="estatus">
+        <option value="working" <%= f.estatus === 'working' ? 'selected' : '' %>>Working in period</option>
+        <option value="active" <%= f.estatus === 'active' ? 'selected' : '' %>>Active only</option>
+        <option value="all" <%= f.estatus === 'all' ? 'selected' : '' %>>All incl. onboarding</option></select></div><% } %>
+      <% if (has('lstatus')) { %><div class="f"><label>Status</label><select name="lstatus"><% ['all', 'approved', 'pending', 'rejected', 'cancelled'].forEach(function (x) { %><option value="<%= x %>" <%= f.lstatus === x ? 'selected' : '' %>><%= x[0].toUpperCase() + x.slice(1) %></option><% }) %></select></div><% } %>
+      <div class="f"><label>&nbsp;</label><button class="btn">Show report</button></div>
+    </form>
+
+    <div class="rp-period"><b><%= period %></b> · <%= out.rows.length %> row(s)</div>
+    <% if (out.kpis && out.kpis.length) { %><div class="rp-kpis"><% out.kpis.forEach(function (k, i) { %><div class="rp-kpi k<%= i % 6 %>"><span><%= k[0] %></span><b><%= typeof k[1] === 'number' ? k[1].toLocaleString('en-IN', { maximumFractionDigits: 2 }) : k[1] %></b></div><% }) %></div><% } %>
+    <% if (out.note) { %><div class="alert alert-info"><%= out.note %></div><% } %>
+
+    <div class="card rp-table<%= out.wide ? ' wide' : '' %>">
+      <% if (!out.rows.length) { %><div class="empty">No data for this period / filter.</div><% } else { %>
+      <table class="t">
+        <thead><tr><% out.cols.forEach(function (c) { %><th class="<%= c.num ? 'num' : '' %><%= c.center ? ' center' : '' %>"><%= c.label %></th><% }) %></tr></thead>
+        <tbody>
+          <% out.rows.slice(0, 3000).forEach(function (r) { %><tr><% r.forEach(function (v, i) { const c = out.cols[i] || {}; %><td class="<%= c.num ? 'num' : '' %><%= (c.w || 0) >= 30 ? ' wrap' : '' %><%= c.center ? ' center rc-' + String(v).replace('*', '') + (String(v).indexOf('*') >= 0 ? ' rc-late' : '') : '' %>"><%= fmtCell(v, c) %></td><% }) %></tr><% }) %>
+        </tbody>
+        <% if (out.totals) { %><tfoot><tr><% out.totals.forEach(function (v, i) { const c = out.cols[i] || {}; %><td class="<%= c.num ? 'num' : '' %>"><%= fmtCell(v, c) %></td><% }) %></tr></tfoot><% } %>
+      </table>
+      <% if (out.rows.length > 3000) { %><p class="small muted" style="padding:8px 12px">Showing first 3,000 rows – download Excel for all <%= out.rows.length %>.</p><% } %>
+      <% } %>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var f = document.getElementById('rpF');
+  [].forEach.call(f.querySelectorAll('[data-from]'), function (b) {
+    b.addEventListener('click', function () { f.from.value = b.getAttribute('data-from'); f.to.value = b.getAttribute('data-to'); f.submit(); });
+  });
+  [].forEach.call(f.querySelectorAll('select'), function (s) { s.addEventListener('change', function () { f.submit(); }); });
+  var m = f.querySelector('[name=month]'); if (m) m.addEventListener('change', function () { f.submit(); });
+})();
+</script>
+<%- include('../partials/footer') %>

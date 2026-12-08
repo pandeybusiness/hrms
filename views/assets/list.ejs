@@ -1,0 +1,113 @@
+<%- include('../partials/header') %>
+<%
+  const ICO = function (d) { return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'; };
+  const SB = { available: 'green', assigned: 'blue', repair: 'amber', retired: 'gray' };
+  const keep = function (o) { const p = Object.assign({ status: status !== 'all' ? status : '', cat: cat, q: q || '' }, o); return '?' + Object.keys(p).filter(function (k) { return p[k]; }).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&'); };
+%>
+<div class="zkpis">
+  <a class="zk" href="<%= keep({ status: '' }) %>" style="--kc:#257de0"><span>Total assets<%- ICO('M2 4h20v12H2zM8 20h8M12 16v4') %></span><b><%= counts.all || 0 %></b><small>All categories</small></a>
+  <a class="zk" href="<%= keep({ status: 'assigned' }) %>" style="--kc:#6a4ce2"><span>Assigned<%- ICO('M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z') %></span><b><%= counts.assigned || 0 %></b><small>With employees</small></a>
+  <a class="zk" href="<%= keep({ status: 'available' }) %>" style="--kc:#00b894"><span>In stock<%- ICO('M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8') %></span><b><%= counts.available || 0 %></b><small>Ready to assign</small></a>
+  <a class="zk" href="<%= keep({ status: 'repair' }) %>" style="--kc:#f2a600"><span>In repair<%- ICO('M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z') %></span><b><%= counts.repair || 0 %></b><small><%= counts.retired || 0 %> retired / lost</small></a>
+</div>
+
+<div class="card">
+  <form class="toolbar" method="get">
+    <div class="pills" style="margin:0">
+      <a href="<%= keep({ status: '' }) %>" class="<%= status === 'all' ? 'active' : '' %>">All</a>
+      <% Object.keys(STATUS).forEach(function (k) { %><a href="<%= keep({ status: k }) %>" class="<%= status === k ? 'active' : '' %>"><%= STATUS[k] %></a><% }) %>
+    </div>
+    <% if (status !== 'all') { %><input type="hidden" name="status" value="<%= status %>"><% } %>
+    <select name="cat" onchange="this.form.submit()" style="width:auto;height:34px;font-size:13px"><option value="">All categories</option><% CATS.forEach(function (c) { %><option <%= cat === c ? 'selected' : '' %>><%= c %></option><% }) %></select>
+    <input type="search" name="q" value="<%= q || '' %>" placeholder="Search asset, serial, employee" style="width:220px;height:34px;font-size:13px">
+    <span class="grow"></span>
+    <a href="/assets?new=1" class="btn" id="newAsset">+ Add asset</a>
+  </form>
+  <% if (!assets.length) { %><div class="empty-s">No assets yet. Add laptops, phones, SIM cards and ID cards, and assign them to employees – they show up on the employee's exit checklist.</div><% } else { %>
+  <div class="table-wrap"><table class="t">
+    <tr><th>Asset</th><th>Category</th><th>Serial no.</th><th>With</th><th>Status</th><th class="num">Value</th><th></th></tr>
+    <% assets.forEach(function (a) { %>
+    <tr>
+      <td><b><%= a.name %></b><% if (a.asset_code) { %> <small class="muted"><%= a.asset_code %></small><% } %><% if (a.notes) { %><br><small class="muted"><%= a.notes %></small><% } %></td>
+      <td><%= a.category %></td>
+      <td class="small"><%= a.serial_no || '—' %></td>
+      <td><% if (a.employee_id) { %><a href="/employees/<%= a.employee_id %>"><%= a.full_name %></a> <small class="muted"><%= a.emp_code %></small><br><small class="muted">since <%= u.fdate(a.assigned_on) %></small><% if (a.emp_status === 'exited') { %> <span class="badge badge-red">Exited</span><% } %><% } else { %>—<% } %></td>
+      <td><span class="badge badge-<%= SB[a.status] || 'gray' %>"><%= STATUS[a.status] || a.status %></span></td>
+      <td class="num"><%= a.value ? u.inr(a.value) : '—' %></td>
+      <td class="nowrap">
+        <% if (a.status === 'assigned') { %>
+          <form method="post" action="/assets/<%= a.id %>/return" class="inline" data-confirm="Mark &quot;<%= a.name.replace(/"/g, '') %>&quot; as returned by <%= String(a.full_name || '').replace(/"/g, '') %>?"><%- csrfField %><button class="btn btn-sm btn-light">Returned</button></form>
+        <% } else if (a.status !== 'retired') { %>
+          <button type="button" class="btn btn-sm" data-assign="<%= a.id %>" data-name="<%= a.name %>">Assign</button>
+        <% } %>
+        <a href="/assets?edit=<%= a.id %>" class="btn btn-sm btn-light">Edit</a>
+        <a href="/assets?history=<%= a.id %>" class="btn btn-sm btn-light" title="History">⟲</a>
+      </td>
+    </tr>
+    <% }) %>
+  </table></div><% } %>
+</div>
+
+<dialog id="aDlg" class="ma-dlg" style="width:min(580px,95vw)">
+  <div class="ma-dlg-h"><h2 style="margin:0"><%= editing ? 'Edit asset' : 'Add asset' %></h2><button type="button" class="ma-x" onclick="location.href='/assets'" aria-label="Close">✕</button></div>
+  <% const v = editing || { name: '', category: 'Laptop', status: 'available' }; %>
+  <form method="post" action="/assets">
+    <%- csrfField %>
+    <% if (editing) { %><input type="hidden" name="id" value="<%= editing.id %>"><% } %>
+    <div class="grid g2">
+      <div class="f"><label>Name / model</label><input type="text" name="name" required maxlength="150" value="<%= v.name %>" placeholder="e.g. Dell Latitude 3420"></div>
+      <div class="f"><label>Category</label><select name="category"><% CATS.forEach(function (c) { %><option <%= v.category === c ? 'selected' : '' %>><%= c %></option><% }) %></select></div>
+    </div>
+    <div class="grid g3">
+      <div class="f"><label>Asset code</label><input type="text" name="asset_code" maxlength="40" value="<%= v.asset_code || '' %>" placeholder="IE-LAP-001"></div>
+      <div class="f"><label>Serial / IMEI no.</label><input type="text" name="serial_no" maxlength="100" value="<%= v.serial_no || '' %>"></div>
+      <div class="f"><label>Value (₹)</label><input type="number" name="value" min="0" step="0.01" value="<%= v.value || '' %>"></div>
+    </div>
+    <div class="grid g2">
+      <div class="f"><label>Purchase date</label><input type="date" name="purchase_date" value="<%= v.purchase_date || '' %>"></div>
+      <% if (editing) { %>
+      <div class="f"><label>Status</label><% if (editing.status === 'assigned') { %><input type="text" value="Assigned – mark it returned first" disabled><% } else { %><select name="status"><% ['available', 'repair', 'retired'].forEach(function (k) { %><option value="<%= k %>" <%= v.status === k ? 'selected' : '' %>><%= STATUS[k] %></option><% }) %></select><% } %></div>
+      <% } else { %>
+      <div class="f"><label>Assign to <small class="muted">(optional)</small></label><select name="employee_id"><option value="">Keep in stock</option><% employees.forEach(function (e) { %><option value="<%= e.id %>"><%= e.full_name %> (<%= e.emp_code %>)</option><% }) %></select></div>
+      <% } %>
+    </div>
+    <div class="f"><label>Notes</label><input type="text" name="notes" maxlength="500" value="<%= v.notes || '' %>" placeholder="Condition, charger included, warranty till…"></div>
+    <div class="form-actions" style="justify-content:flex-end">
+      <% if (editing) { %><button type="submit" form="aDel" class="btn btn-light" style="margin-right:auto">Delete</button><% } %>
+      <button type="button" class="btn btn-light" onclick="location.href='/assets'">Cancel</button><button class="btn">Save</button></div>
+  </form>
+  <% if (editing) { %><form id="aDel" method="post" action="/assets/<%= editing.id %>/delete" data-confirm="Delete this asset and its history?"><%- csrfField %></form><% } %>
+</dialog>
+
+<dialog id="asDlg" class="ma-dlg" style="width:min(460px,95vw)">
+  <div class="ma-dlg-h"><div><h2 style="margin:0">Assign asset</h2><small class="muted" id="asName"></small></div><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form method="post" id="asF">
+    <%- csrfField %>
+    <div class="f"><label>Employee</label><select name="employee_id" required><option value="">Select employee…</option><% employees.forEach(function (e) { %><option value="<%= e.id %>"><%= e.full_name %> (<%= e.emp_code %>)</option><% }) %></select></div>
+    <div class="f"><label>Handed over on</label><input type="date" name="date" value="<%= today %>"></div>
+    <div class="f"><label>Note</label><input type="text" name="note" maxlength="255" placeholder="e.g. with charger and bag"></div>
+    <div class="form-actions" style="justify-content:flex-end"><button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Cancel</button><button class="btn">Assign</button></div>
+  </form>
+</dialog>
+
+<% if (histAsset) { %>
+<dialog id="hDlg" class="ma-dlg" style="width:min(560px,95vw)">
+  <div class="ma-dlg-h"><div><h2 style="margin:0"><%= histAsset.name %></h2><small class="muted">History</small></div><button type="button" class="ma-x" onclick="location.href='/assets'" aria-label="Close">✕</button></div>
+  <div class="plist" style="max-height:60vh">
+    <% history.forEach(function (h) { %><div class="pr"><span class="pbadge <%= h.action === 'assigned' ? '' : h.action === 'returned' ? 'warn' : '' %>" style="min-width:74px"><%= h.action %></span><span class="grow"><b><%= h.full_name || (h.action === 'added' ? 'Added to stock' : '—') %></b><br><small><%= u.fdate(h.on_date) %><%= h.note ? ' · ' + h.note : '' %><%= h.by_name ? ' · by ' + h.by_name : '' %></small></span></div><% }) %>
+  </div>
+</dialog>
+<% } %>
+<script>
+(function () {
+  var a = document.getElementById('aDlg');
+  <% if (editing || isNew) { %>a.showModal();<% } %>
+  <% if (!editing) { %>document.getElementById('newAsset').addEventListener('click', function (e) { e.preventDefault(); a.showModal(); });<% } %>
+  <% if (histAsset) { %>document.getElementById('hDlg').showModal();<% } %>
+  var as = document.getElementById('asDlg');
+  document.querySelectorAll('[data-assign]').forEach(function (b) {
+    b.addEventListener('click', function () { document.getElementById('asF').action = '/assets/' + b.dataset.assign + '/assign'; document.getElementById('asName').textContent = b.dataset.name; as.showModal(); });
+  });
+})();
+</script>
+<%- include('../partials/footer') %>

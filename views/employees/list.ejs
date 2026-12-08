@@ -10,13 +10,15 @@
   <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Search name, ID, email, phone" style="max-width:260px">
   <button class="btn btn-light">Search</button>
   <span class="grow"></span>
+  <button type="button" class="btn btn-light" id="expBtn">⬇ Export</button>
   <a href="/employees/new" class="btn">+ Add employee</a>
 </form>
 <div class="card table-wrap">
   <% if (!employees.length) { %><div class="empty">No employees found.</div><% } else { %>
   <table class="t">
-    <tr><th>Emp ID</th><th>Name</th><th>Department</th><th>Designation</th><th>Joining</th><th class="num">CTC</th><th>Status</th></tr>
+    <tr><th style="width:28px"><input type="checkbox" id="selAllEmp" title="Select all"></th><th>Emp ID</th><th>Name</th><th>Department</th><th>Designation</th><th>Joining</th><th class="num">CTC</th><th>Status</th></tr>
     <% employees.forEach(function (e) { %><tr>
+      <td><input type="checkbox" class="emp-sel" value="<%= e.id %>"></td>
       <td><b><%= e.emp_code %></b></td>
       <td><a href="/employees/<%= e.id %>"><%= e.full_name %></a><div class="small muted"><%= e.email || e.personal_email || '' %></div></td>
       <td><%= e.dept || '-' %></td>
@@ -26,6 +28,97 @@
       <td><%- u.badge(e.status) %></td>
     </tr><% }) %>
   </table><% } %>
-  <p class="small muted mt"><%= employees.length %> employee(s)</p>
+  <p class="small muted mt"><%= employees.length %> employee(s) <span id="selInfo"></span></p>
 </div>
+
+<% const groups = []; FIELDS.forEach(function (f) { if (groups.indexOf(f.group) < 0) groups.push(f.group); }); %>
+<dialog id="expDlg" class="ma-dlg exp-dlg">
+  <div class="ma-dlg-h"><h2 style="margin:0">Export employees</h2><button type="button" class="ma-x" onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>
+  <form id="expForm" method="get" action="/employees/export">
+    <input type="hidden" name="fields"><input type="hidden" name="ids">
+    <input type="hidden" name="status" value="<%= status %>"><input type="hidden" name="dept" value="<%= query.dept || '' %>">
+    <div class="exp-scope" id="expScope"></div>
+    <div class="exp-presets">
+      <span class="small muted">Quick pick:</span>
+      <button type="button" class="chip-btn" data-preset="idcard">ID card</button>
+      <button type="button" class="chip-btn" data-preset="basic">Basic list</button>
+      <button type="button" class="chip-btn" data-preset="bank">Bank / payroll</button>
+      <button type="button" class="chip-btn" data-preset="all">All fields</button>
+      <button type="button" class="chip-btn" data-preset="none">Clear</button>
+    </div>
+    <div class="exp-groups">
+      <% groups.forEach(function (g) { %>
+      <fieldset class="exp-g">
+        <legend><label class="check"><input type="checkbox" class="grp-all" data-g="<%= g %>"> <b><%= g %></b></label></legend>
+        <% FIELDS.filter(function (f) { return f.group === g; }).forEach(function (f) { %>
+          <label class="check"><input type="checkbox" class="fld" value="<%= f.key %>" data-g="<%= g %>"> <%= f.label %></label>
+        <% }) %>
+      </fieldset>
+      <% }) %>
+    </div>
+    <div class="exp-foot">
+      <div class="small muted"><b id="fldCount">0</b> field(s) selected · columns follow this order</div>
+      <span class="grow"></span>
+      <label class="check"><input type="radio" name="format" value="xlsx" checked> Excel</label>
+      <label class="check"><input type="radio" name="format" value="csv"> CSV</label>
+      <button class="btn" id="expGo" data-keep>⬇ Download</button>
+    </div>
+    <div class="exp-photo">
+      <div><b>Photos for ID cards</b><div class="small muted">ZIP of passport photos named by Employee ID (e.g. INDI0004.jpg) – matches the "Photo file name" column, ready for Canva / Word / CorelDraw bulk create.</div></div>
+      <a href="#" class="btn btn-light" id="photoZip">⬇ Photos (ZIP)</a>
+    </div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('expDlg'), f = document.getElementById('expForm');
+  var PRESETS = <%- JSON.stringify(PRESETS) %>, KEY = 'empExportFields';
+  var flds = [].slice.call(f.querySelectorAll('.fld'));
+  var sels = [].slice.call(document.querySelectorAll('.emp-sel'));
+  function selected() { return sels.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); }
+  function sync() {
+    var n = flds.filter(function (c) { return c.checked; }).length;
+    document.getElementById('fldCount').textContent = n;
+    document.getElementById('expGo').disabled = !n;
+    [].forEach.call(f.querySelectorAll('.grp-all'), function (g) {
+      var items = flds.filter(function (c) { return c.getAttribute('data-g') === g.getAttribute('data-g'); });
+      var on = items.filter(function (c) { return c.checked; }).length;
+      g.checked = on === items.length; g.indeterminate = on > 0 && on < items.length;
+    });
+  }
+  function setFields(keys) { flds.forEach(function (c) { c.checked = keys.indexOf(c.value) >= 0; }); sync(); }
+  try { setFields(JSON.parse(localStorage.getItem(KEY)) || PRESETS.basic); } catch (e) { setFields(PRESETS.basic); }
+  f.addEventListener('change', function (e) {
+    if (e.target.classList.contains('grp-all')) flds.forEach(function (c) { if (c.getAttribute('data-g') === e.target.getAttribute('data-g')) c.checked = e.target.checked; });
+    sync();
+  });
+  f.querySelector('.exp-presets').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-preset]'); if (!b) return;
+    var p = b.getAttribute('data-preset');
+    setFields(p === 'all' ? flds.map(function (c) { return c.value; }) : p === 'none' ? [] : PRESETS[p]);
+  });
+  function scopeText() {
+    var ids = selected();
+    document.getElementById('expScope').innerHTML = ids.length
+      ? '<b>' + ids.length + ' selected employee(s)</b> will be exported. <span class="muted">(Untick rows in the list to export everyone in the current filter.)</span>'
+      : 'Exporting <b><%= employees.length %> employee(s)</b> in the current filter (<%= status === "all" ? "all statuses" : status %><%= query.dept ? ", one department" : "" %>). <span class="muted">Tick rows in the list to export only those.</span>';
+  }
+  document.getElementById('expBtn').addEventListener('click', function () { scopeText(); dlg.showModal(); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  f.addEventListener('submit', function () {
+    var keys = flds.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+    localStorage.setItem(KEY, JSON.stringify(keys));
+    f.fields.value = keys.join(','); f.ids.value = selected().join(',');
+    setTimeout(function () { dlg.close(); }, 300);
+  });
+  document.getElementById('photoZip').addEventListener('click', function (e) {
+    e.preventDefault();
+    location.href = '/employees/photos.zip?status=' + encodeURIComponent(f.status.value) + '&dept=' + encodeURIComponent(f.dept.value) + '&ids=' + selected().join(',');
+  });
+  var all = document.getElementById('selAllEmp');
+  function info() { var n = selected().length; document.getElementById('selInfo').textContent = n ? '· ' + n + ' selected' : ''; }
+  if (all) all.addEventListener('change', function () { sels.forEach(function (c) { c.checked = all.checked; }); info(); });
+  sels.forEach(function (c) { c.addEventListener('change', info); });
+})();
+</script>
 <%- include('../partials/footer') %>

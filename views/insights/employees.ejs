@@ -1,0 +1,76 @@
+<%- include('../partials/header') %>
+<%
+  const ICO = function (d) { return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'; };
+  const I = { users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75', clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2', chart: 'M3 3v18h18M7 15l4-4 3 3 6-7', join: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6' };
+  const dist = [['Active', byStatus.active, '#257de0'], ['In onboarding', byStatus.onboarding, '#f2a600'], ['Exited', byStatus.exited, '#ec4647']];
+  if (byStatus.other) dist.push(['Other', byStatus.other, '#94a3b8']);
+  const gm = gender.Male, gf = gender.Female;
+  const ratio = gm && gf ? (gm >= gf ? (Math.round(gm / gf * 10) / 10) + ' male for every 1 female' : (Math.round(gf / gm * 10) / 10) + ' female for every 1 male') : '';
+%>
+<form class="dfilters" method="get">
+  <select name="dept" onchange="this.form.submit()"><option value="">All departments</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= dept === d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select>
+  <span class="grow"></span>
+  <a href="/employees" class="btn btn-light btn-sm">Employee Master →</a>
+</form>
+
+<div class="zkpis">
+  <a class="zk" href="/employees" style="--kc:#257de0"><span>Total active employees<%- ICO(I.users) %></span><b><%= active %></b>
+    <small><% if (change !== null) { %><span class="trend <%= change >= 0 ? 'up' : 'down' %>"><%= change >= 0 ? '▲' : '▼' %> <%= Math.abs(change) %>%</span> since last month<% } else { %>&nbsp;<% } %></small></a>
+  <a class="zk" href="#prob" style="--kc:#f2a600"><span>Probation confirmation<%- ICO(I.clock) %></span><b><%= probDue.length %> <small style="font-size:13px;font-weight:500">due</small> · <%= probSoon.length %> <small style="font-size:13px;font-weight:500">in 30 days</small></b><small><%= probM %>-month probation</small></a>
+  <div class="zk" style="--kc:#ec4647"><span>Employees on notice period<%- ICO(I.clock) %></span><b><%= notice.length %></b><small>Last working day ahead</small></div>
+  <a class="zk" href="/onboarding" style="--kc:#00b894"><span>Upcoming joining<%- ICO(I.join) %></span><b><%= upcomingJoin %></b><small>In onboarding</small></a>
+</div>
+
+<div class="dgrid g3c">
+  <div class="dcard">
+    <div class="dcard-h"><span class="ico"><%- ICO(I.users) %></span><h3>Employee distribution</h3></div>
+    <p class="muted" style="margin:-4px 0 14px"><b style="color:#0f172a;font-size:18px"><%= total %></b> total employees</p>
+    <div class="dist">
+      <% dist.forEach(function (x) { const pct = total ? Math.round(x[1] / total * 1000) / 10 : 0; %>
+      <div class="dist-r"><div><i style="background:<%= x[2] %>"></i><span><%= x[0] %></span><b><%= x[1] %></b><em><%= pct %>%</em></div><div class="dist-t"><span style="width:<%= pct %>%;background:<%= x[2] %>"></span></div></div>
+      <% }) %>
+    </div>
+  </div>
+  <div class="dcard">
+    <div class="dcard-h"><span class="ico"><%- ICO(I.users) %></span><h3>Gender distribution</h3><small class="muted">Active</small></div>
+    <%- chart.donut({ items: [{ label: 'Male', value: gm, color: '#257de0' }, { label: 'Female', value: gf, color: '#f47230' }, { label: 'Other', value: gender.Other, color: '#00b894' }, { label: 'Not set', value: gender['Not set'], color: '#cbd5e1' }], center: active ? Math.round(gm / active * 100) + '%' : '0%', sub: 'Male', size: 150 }) %>
+    <% if (ratio) { %><p class="small muted" style="text-align:center;margin:12px 0 0"><%= ratio %></p><% } %>
+  </div>
+  <div class="dcard">
+    <div class="dcard-h"><span class="ico"><%- ICO(I.chart) %></span><h3>Headcount by department</h3></div>
+    <%- chart.hbars({ items: deptRows }) %>
+  </div>
+</div>
+
+<div class="dgrid" style="margin-top:14px">
+  <div class="dcard">
+    <div class="dcard-h"><span class="ico"><%- ICO(I.chart) %></span><h3>Active employees – last 6 months</h3></div>
+    <%- chart.bars({ labels: trend.map(function (t) { return t.label; }), series: [{ name: 'Total employees', values: trend.map(function (t) { return t.total; }) }, { name: 'New joinees', values: trend.map(function (t) { return t.joined; }) }, { name: 'Exited', values: trend.map(function (t) { return t.left; }) }] }) %>
+  </div>
+  <div class="dcard" id="prob">
+    <div class="dcard-h"><span class="ico"><%- ICO(I.clock) %></span><h3>Probation confirmation</h3><small class="muted">Due &amp; next 30 days</small></div>
+    <% const pl = probDue.concat(probSoon); if (!pl.length) { %><div class="ch-empty">No confirmations due.</div><% } else { %>
+    <div class="plist">
+      <% pl.forEach(function (e) { const due = e.due <= u.ymd(); %>
+      <div class="pr"><span class="avatar u-av"><%= e.full_name[0] %></span><span class="grow"><a href="/employees/<%= e.id %>" style="padding:0;border:0"><b><%= e.full_name %></b></a> <small><%= e.emp_code %></small><br><small>Joined <%= u.fdate(e.date_of_joining) %> · <%= due ? 'Due since' : 'Due on' %> <%= u.fdate(e.due) %></small></span>
+        <form method="post" action="/employees/<%= e.id %>/confirm" class="inline" data-confirm="Confirm <%= e.full_name.replace(/"/g, '') %> (probation complete)?"><%- csrfField %><button class="btn btn-sm <%= due ? '' : 'btn-light' %>">Confirm</button></form></div>
+      <% }) %>
+    </div><% } %>
+  </div>
+</div>
+
+<div class="dgrid" style="margin-top:14px">
+  <div class="dcard">
+    <div class="dcard-h"><span class="ico">🎂</span><h3>Birthdays this month</h3></div>
+    <% if (!birthdays.length) { %><div class="ch-empty">No birthdays this month.</div><% } else { %><div class="plist">
+      <% birthdays.forEach(function (e) { %><a href="/employees/<%= e.id %>"><span class="avatar u-av"><%= e.full_name[0] %></span><span class="grow"><b><%= e.full_name %></b><br><small><%= e.designation || '' %></small></span><span class="pbadge"><%= u.fdate(e.dob).slice(0, 6) %></span></a><% }) %>
+    </div><% } %>
+  </div>
+  <div class="dcard">
+    <div class="dcard-h"><span class="ico">🎉</span><h3>Work anniversaries this month</h3></div>
+    <% if (!anniv.length) { %><div class="ch-empty">No work anniversaries this month.</div><% } else { %><div class="plist">
+      <% anniv.forEach(function (e) { const yrs = Number(u.ymd().slice(0, 4)) - Number(String(e.date_of_joining).slice(0, 4)); %><a href="/employees/<%= e.id %>"><span class="avatar u-av"><%= e.full_name[0] %></span><span class="grow"><b><%= e.full_name %></b><br><small><%= yrs %> year<%= yrs > 1 ? 's' : '' %> · joined <%= u.fdate(e.date_of_joining) %></small></span><span class="pbadge"><%= u.fdate(e.date_of_joining).slice(0, 6) %></span></a><% }) %>
+    </div><% } %>
+  </div>
+</div>
+<%- include('../partials/footer') %>

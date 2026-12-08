@@ -28,11 +28,31 @@
 <div class="dash">
   <div class="dash-main">
     <div class="kpis">
-      <a class="kpi" href="/employees"><span class="kpi-l">Active employees</span><b><%= stats.employees %></b><span class="kpi-s"><%= stats.presentToday %> present today</span></a>
+      <a class="kpi" href="/employees/dashboard"><span class="kpi-l">Active employees</span><b><%= stats.employees %></b><span class="kpi-s"><%= stats.presentToday %> present today</span></a>
       <a class="kpi" href="/pipeline"><span class="kpi-l">Candidates in process</span><b><%= stats.pipeline %></b><span class="kpi-s"><%= stats.openJobs %> open position<%= stats.openJobs == 1 ? '' : 's' %></span></a>
       <a class="kpi" href="/offers?status=sent"><span class="kpi-l">Offers awaiting reply</span><b><%= stats.offersPending %></b><span class="kpi-s">Sent to candidates</span></a>
       <a class="kpi" href="/onboarding"><span class="kpi-l">New joiners</span><b><%= stats.onboarding %></b><span class="kpi-s">In onboarding</span></a>
     </div>
+
+    <% if (typeof trend !== 'undefined') { %>
+    <div class="att-strip">
+      <a href="/attendance/dashboard"><span class="dot" style="background:#00b894"></span><b><%= attToday.in %></b> clocked in</a>
+      <a href="/attendance/dashboard"><span class="dot" style="background:#f2a600"></span><b><%= attToday.late %></b> late</a>
+      <a href="/attendance/dashboard"><span class="dot" style="background:#6a4ce2"></span><b><%= attToday.leave %></b> on leave</a>
+      <a href="/attendance/dashboard"><span class="dot" style="background:#ec4647"></span><b><%= Math.max(0, stats.employees - attToday.in - attToday.leave) %></b> not in yet</a>
+      <span class="grow"></span><a href="/attendance/calendar" class="small">Employee calendar →</a>
+    </div>
+    <div class="dgrid" style="margin-bottom:16px">
+      <div class="dcard">
+        <div class="dcard-h"><h3>Active employees – last 6 months</h3><a href="/employees/dashboard" class="small">Details →</a></div>
+        <%- chart.bars({ labels: trend.map(function (t) { return t.label; }), series: [{ name: 'Total', values: trend.map(function (t) { return t.total; }) }, { name: 'Joined', values: trend.map(function (t) { return t.joined; }) }, { name: 'Exited', values: trend.map(function (t) { return t.left; }) }], height: 220 }) %>
+      </div>
+      <div class="dcard">
+        <div class="dcard-h"><h3>Headcount by department</h3><a href="/org-chart" class="small">Org chart →</a></div>
+        <%- chart.hbars({ items: deptRows }) %>
+      </div>
+    </div>
+    <% } %>
 
     <div class="card">
       <div class="card-h"><h2>Hiring funnel</h2><a href="/pipeline">Open pipeline →</a></div>
@@ -103,11 +123,20 @@
       </div>
       <% }) %>
     </div>
+    <% if (typeof birthdays !== 'undefined' && birthdays.length) { %>
+    <div class="card">
+      <h2>🎂 Upcoming birthdays</h2>
+      <div class="plist">
+        <% birthdays.forEach(function (e) { %><a href="/employees/<%= e.id %>"><span class="avatar u-av"><%= e.full_name[0] %></span><span class="grow"><b><%= e.full_name %></b><br><small><%= e.when === 0 ? 'Today 🎉' : e.when === 1 ? 'Tomorrow' : u.fdate(e.dob).slice(0, 6) %></small></span></a><% }) %>
+      </div>
+    </div>
+    <% } %>
     <div class="card quick">
       <h2>Quick links</h2>
       <a href="/bulk">Bulk add candidates</a>
       <a href="/offers">Offer letters</a>
-      <a href="/attendance">Today's attendance</a>
+      <a href="/attendance/dashboard">Attendance dashboard</a>
+      <a href="/shifts">Shifts</a>
       <a href="/payroll">Payroll</a>
       <a href="/settings?tab=api">Website job form (API)</a>
       <a href="/install" target="_blank">Mobile app ↗</a>

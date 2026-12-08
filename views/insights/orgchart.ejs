@@ -1,0 +1,59 @@
+<%- include('../partials/header') %>
+<%
+  const node = function (n, depth) {
+    const ph = n.photo ? '<img src="/files/' + n.photo + '" alt="" data-i="' + u.esc(String(n.full_name || '?')[0]) + '">' : '<span>' + u.esc(String(n.full_name || '?')[0]) + '</span>';
+    let h = '<li><div class="oc-card' + (dept && n.department_id !== dept ? ' dim' : '') + '">'
+      + '<a href="/employees/' + n.id + '" class="oc-ph">' + ph + '</a>'
+      + '<a href="/employees/' + n.id + '" class="oc-n">' + u.esc(n.full_name) + '</a>'
+      + '<small>' + u.esc(n.designation || '—') + '</small>'
+      + (n.dept ? '<em>' + u.esc(n.dept) + '</em>' : '')
+      + (n.kids.length ? '<button type="button" class="oc-tg" aria-expanded="' + (depth < 2) + '" data-tip="' + n.total + ' in team">' + n.kids.length + '<i>▾</i></button>' : '')
+      + '</div>';
+    if (n.kids.length) h += '<ul' + (depth < 2 ? '' : ' hidden') + '>' + n.kids.map(function (k) { return node(k, depth + 1); }).join('') + '</ul>';
+    return h + '</li>';
+  };
+%>
+<form class="dfilters" method="get">
+  <select name="dept" onchange="this.form.submit()"><option value="">All departments</option><% departments.forEach(function (d) { %><option value="<%= d.id %>" <%= dept === d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select>
+  <input type="search" id="ocQ" placeholder="Find a person…">
+  <span class="grow"></span>
+  <span class="small muted"><%= total %> active employees</span>
+  <button type="button" class="btn btn-light btn-sm" data-oc="expand">Expand all</button>
+  <button type="button" class="btn btn-light btn-sm" data-oc="collapse">Collapse</button>
+  <span class="oc-zoom"><button type="button" class="btn btn-light btn-sm" data-oc="out" aria-label="Zoom out">−</button><b id="ocZ">100%</b><button type="button" class="btn btn-light btn-sm" data-oc="in" aria-label="Zoom in">+</button></span>
+</form>
+<p class="small muted" style="margin:-6px 0 10px">The chart is built from each employee's <b>Reporting manager</b> field. Set it on the employee profile to place people under their manager.</p>
+<div class="oc-wrap" id="ocWrap">
+  <% if (!roots.length) { %><div class="ch-empty">No employees to show.</div><% } else { %>
+  <div class="oc" id="oc"><ul><%- roots.map(function (r) { return node(r, 0); }).join('') %></ul></div>
+  <% } %>
+</div>
+<script>
+(function () {
+  var oc = document.getElementById('oc'); if (!oc) return;
+  oc.querySelectorAll('.oc-ph img').forEach(function (im) { function f() { var s = document.createElement('span'); s.textContent = im.dataset.i; im.replaceWith(s); } if (im.complete && !im.naturalWidth) f(); else im.addEventListener('error', f); });
+  var z = 1, zl = document.getElementById('ocZ');
+  function setZ(v) { z = Math.max(0.4, Math.min(1.6, v)); oc.style.transform = 'scale(' + z + ')'; zl.textContent = Math.round(z * 100) + '%'; }
+  function tog(b, open) { var ul = b.closest('li').querySelector(':scope > ul'); if (!ul) return; ul.hidden = !open; b.setAttribute('aria-expanded', open); }
+  oc.addEventListener('click', function (e) { var b = e.target.closest('.oc-tg'); if (b) tog(b, b.getAttribute('aria-expanded') !== 'true'); });
+  document.querySelectorAll('[data-oc]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var a = b.dataset.oc;
+      if (a === 'in') setZ(z + 0.1); else if (a === 'out') setZ(z - 0.1);
+      else oc.querySelectorAll('.oc-tg').forEach(function (t) { tog(t, a === 'expand'); });
+    });
+  });
+  var q = document.getElementById('ocQ');
+  q.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return; e.preventDefault();
+    var v = q.value.trim().toLowerCase(); oc.querySelectorAll('.oc-card.hit').forEach(function (c) { c.classList.remove('hit'); });
+    if (!v) return;
+    var hit = Array.prototype.find.call(oc.querySelectorAll('.oc-n'), function (a) { return a.textContent.toLowerCase().indexOf(v) >= 0; });
+    if (!hit) return;
+    var li = hit.closest('li');
+    while (li) { var ul = li.parentElement; if (ul && ul.hidden) { ul.hidden = false; var t = ul.parentElement.querySelector(':scope > .oc-card .oc-tg'); if (t) t.setAttribute('aria-expanded', 'true'); } li = ul && ul.closest('li'); }
+    var card = hit.closest('.oc-card'); card.classList.add('hit'); card.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  });
+})();
+</script>
+<%- include('../partials/footer') %>
